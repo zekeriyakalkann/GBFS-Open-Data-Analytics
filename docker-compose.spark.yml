@@ -1,0 +1,69 @@
+# GBFS – Spark 4.2.0 çalışma ortamı (Kafka'dan ayrı bir compose projesi)
+#
+# Kafka docker-compose.yml ile ayrı çalışır; bu dosya onu değiştirmez ve durdurmaz.
+# Spark, Kafka'nın gbfs_default ağına katılır ve Kafka'ya kafka:29092 üzerinden bağlanır.
+#
+# Başlatma:  docker compose -f docker-compose.spark.yml up -d
+# Durdurma:  docker compose -f docker-compose.spark.yml down     (ivy önbelleği ve proje verisi kalır)
+# Dikkat:    ... down -v  gbfs_spark-ivy önbelleğini siler (proje dosyalarına dokunmaz).
+#
+# Önkoşul: Kafka çalışıyor olmalı (gbfs_default ağı Kafka compose projesi tarafından oluşturulur).
+
+name: gbfs-spark
+
+services:
+  # Yeni named volume root:root 755 oluşur; spark kullanıcısı (uid 185) yazabilsin diye bir kez sahiplik verir.
+  spark-ivy-init:
+    image: spark:4.2.0-java21-python3
+    pull_policy: never
+    user: "0:0"
+    entrypoint: ["chown", "185:185", "/opt/spark-ivy"]
+    network_mode: none
+    volumes:
+      - spark-ivy:/opt/spark-ivy
+
+  spark:
+    image: spark:4.2.0-java21-python3
+    pull_policy: never
+    depends_on:
+      spark-ivy-init:
+        condition: service_completed_successfully
+    command: ["sleep", "infinity"]   # komutlar docker compose exec ile çalıştırılır
+    working_dir: /opt/gbfs
+    mem_limit: 3g                    # container sınırı; driver heap spark-defaults.conf'ta 1536m
+    environment:
+      SPARK_CONF_DIR: /opt/gbfs/docker/spark   # spark-defaults.conf (ivy yolu, bellek, UTC)
+      HOME: /tmp                               # imajdaki HOME=/nonexistent yazılamaz
+      PYTHONDONTWRITEBYTECODE: "1"             # salt okunur proje dizinine .pyc yazılmaz
+      PYSPARK_PYTHON: python3
+      TZ: UTC
+    volumes:
+      # Proje kökü salt okunur; altındaki iki dizin ayrı, yazılabilir bind mount olarak üstüne bağlanır.
+      # Host'ta yoksa oluşturulmaz (create_host_path: false); eksik dizin hata verir.
+      - type: bind
+        source: .
+        target: /opt/gbfs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./data/processed
+        target: /opt/gbfs/data/processed
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./checkpoint
+        target: /opt/gbfs/checkpoint
+        bind:
+          create_host_path: false
+      - spark-ivy:/opt/spark-ivy
+    networks:
+      - gbfs_default
+
+networks:
+  gbfs_default:
+    external: true
+
+volumes:
+  spark-ivy:
+    name: gbfs_spark-ivy
