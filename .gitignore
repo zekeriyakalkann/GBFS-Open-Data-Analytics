@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Sanal ortam
+.venv/
+venv/
+
+# Gizli bilgiler
+.env
+.streamlit/secrets.toml
+
+# Veri (Sözleşme 9.3: ham kayıtlar yerelde tutulur, depoya eklenmez)
+data/raw/*
+data/processed/*
+data/warehouse/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/warehouse/.gitkeep
+*.parquet
+*.duckdb
+*.duckdb.wal
+
+# Loglar
+logs/*
+!logs/.gitkeep
+*.log
+
+# Spark yerel dosyaları
+spark-warehouse/
+metastore_db/
+derby.log
+checkpoint/
+
+# Editör ve işletim sistemi
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

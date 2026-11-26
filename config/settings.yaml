@@ -1,0 +1,57 @@
+# Proje ayarları
+# Referans: GBFS_Nihai_Veri_Sozlesmesi.md (v1.1).
+# Gizli veya kişiye özel değerler burada değil, .env dosyasında tutulur.
+
+collection:
+  # Sözleşme 7. bölüm, kural 2: aralık beslemenin ttl değerinden kısa olmamalı.
+  # Gözlenen station_status ttl: Citi Bike 60 sn, docomo 60 sn, Bicing 0 sn.
+  station_status_interval_sec: 60
+  station_information_interval_sec: 86400   # 24 saat
+
+http:
+  # Sözleşme 10.1 (kural 4) ve 10.2: docomo yanıtları ~5 sn sürüyor; yavaş yanıt hata sayılmaz.
+  http_connect_timeout_sec: 5
+  http_read_timeout_sec: 15
+  # Retry: yalnızca geçici hatalarda (zaman aşımı, bağlantı hatası, HTTP 429/502/503/504).
+  # Bekleme: http_backoff_base_sec × 2^(deneme−1); Retry-After en fazla 30 sn.
+  http_max_attempts: 3          # ilk deneme dahil toplam deneme sayısı
+  http_backoff_base_sec: 1
+
+kafka:
+  # Bağlantı bilgileri burada değil, .env dosyasındadır:
+  #   KAFKA_BOOTSTRAP_SERVERS (zorunlu), KAFKA_CLIENT_ID, KAFKA_SECURITY_PROTOCOL, KAFKA_SASL_*
+  # Her çekim bir mesajdır: değer = API'nin orijinal JSON gövdesi, anahtar = system_id,
+  # metadata = mesaj header'ları. Başarısız çekimler Kafka'ya gönderilmez.
+  topics:
+    station_information: gbfs.station_information.raw
+    station_status: gbfs.station_status.raw
+  # Producer, eksik topic'leri bu değerlerle oluşturur; var olan topic'leri değiştirmez.
+  topic_partitions: 1
+  topic_replication_factor: 1          # tek broker
+  topic_retention_ms: 604800000        # 7 gün
+  admin_timeout_sec: 10
+  # Producer
+  acks: all
+  enable_idempotence: true
+  compression_type: gzip
+  # Sıkıştırmasız tek mesaj sınırı. Citi Bike station_status ~1,08 MB olduğu için
+  # librdkafka varsayılanı (1.000.000 bayt) yetmez. Broker sınırı (1.048.588 bayt)
+  # sıkıştırılmış batch'e uygulanır; gzip ile bu yanıt ~80 KB'tır.
+  message_max_bytes: 5242880           # 5 MiB
+  delivery_timeout_ms: 30000
+
+quality:
+  # Sözleşme 8.2: last_reported kalite bayrağı eşikleri
+  min_valid_epoch: 946684800     # 2000-01-01T00:00:00Z
+  future_tolerance_sec: 300
+  stale_after_sec: 86400         # 24 saat
+
+  # Sözleşme 8.3: bilinen istasyon istisnaları (anahtar bazlı; genel (0,0) kuralı yoktur).
+  # v1.1 itibarıyla listede kayıt yoktur.
+  known_station_exceptions: []
+
+paths:
+  raw: data/raw              # API'den alınan orijinal JSON yanıtları (sözleşme 9.4); depoya eklenmez
+  processed: data/processed
+  warehouse: data/warehouse
+  logs: logs

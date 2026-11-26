@@ -1,0 +1,23 @@
+# Python 3.13 ile kullanılmak üzere sabitlenmiştir.
+
+# Yapılandırma
+PyYAML==6.0.4
+python-dotenv==1.2.4
+
+# GBFS HTTP istekleri
+requests==2.34.2
+
+# Kafka istemcisi
+confluent-kafka==2.16.2
+
+# İşleme ve depolama
+pyspark==4.2.0   # Spark container (spark:4.2.0-java21-python3) ile aynı sürüm
+pyarrow==26.0.1
+pandas==3.1.1
+duckdb==2.0.1
+
+# Dashboard
+streamlit==1.67.0
+
+# Test
+pytest==9.2.0

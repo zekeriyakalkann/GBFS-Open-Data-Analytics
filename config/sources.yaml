@@ -1,0 +1,84 @@
+# GBFS 2.3 veri kaynakları
+# Referans: GBFS_Nihai_Veri_Sozlesmesi.md (v1.1), bölüm 1 ve 9.
+# Adresler sözleşmeden aynen alınmıştır; değiştirmeden önce sözleşmeyi güncelleyin.
+#
+# Periyodik toplama yalnızca station_information ve station_status adreslerinden yapılır.
+# gbfs.json adresleri keşif ve doğrulama içindir.
+# Hiçbir kaynak API anahtarı veya özel istek başlığı istemez.
+#
+# license.status değerleri (sözleşme 9.1):
+#   verified            Lisans metni ve kapsamı doğrulandı.
+#   partially_verified  Lisans metni bulundu; beslemeyi ve periyodik okumayı kapsadığı doğrulanmadı.
+#   unverified          Lisans bulunamadı veya doğrulanamadı.
+# license.attribution: verinin gösterildiği her çıktıda kullanılacak metin (sözleşme 9.2).
+# license.raw_data_public: ham kayıtların herkese açık paylaşılıp paylaşılamayacağı (sözleşme 9.3).
+
+gbfs_version: "2.3"
+
+sources:
+  - system_id: citi_bike
+    name: Citi Bike
+    country: US
+    city: New York
+    timezone: America/New_York
+    language: en
+    feeds:
+      # gbfs.json ile beslemeler farklı alan adlarındadır (sözleşme 1, 10.2).
+      gbfs: https://gbfs.citibikenyc.com/gbfs/2.3/gbfs.json
+      station_information: https://gbfs.lyft.com/gbfs/2.3/bkn/en/station_information.json
+      station_status: https://gbfs.lyft.com/gbfs/2.3/bkn/en/station_status.json
+    license:
+      name: Citi Bike Data Sharing Policy (Lyft Bikes and Scooters, LLC)
+      url: https://citibikenyc.com/data-sharing-policy
+      record_url: null   # system_information içinde license_url yok
+      status: partially_verified
+      attribution: >-
+        Veri kaynağı: Citi Bike (Lyft Bikes and Scooters, LLC), GBFS 2.3 –
+        https://citibikenyc.com/data-sharing-policy .
+        Veri UTC'ye dönüştürülmüş ve yeniden biçimlendirilmiştir.
+      raw_data_public: false   # Sözleşme 9.3: stand-alone dataset olarak yayımlama yasak (§2(b))
+
+  - system_id: docomo_tokyo
+    name: docomo bike share
+    country: JP
+    city: Tokyo
+    timezone: Asia/Tokyo
+    language: ja   # Beslemede yalnızca ja var (sözleşme 1, 10.2)
+    feeds:
+      gbfs: https://api-public.odpt.org/api/v4/gbfs/docomo-cycle-tokyo/gbfs.json
+      station_information: https://api-public.odpt.org/api/v4/gbfs/docomo-cycle-tokyo/station_information.json
+      station_status: https://api-public.odpt.org/api/v4/gbfs/docomo-cycle-tokyo/station_status.json
+    license:
+      name: CC BY 4.0
+      url: https://creativecommons.org/licenses/by/4.0/
+      record_url: https://ckan.odpt.org/dataset/c_bikeshare_gbfs-d-bikeshare
+      status: verified   # ODPT geliştirici kullanım koşulları okunamadı (sözleşme 9.1)
+      attribution: >-
+        株式会社ドコモ・バイクシェア / 公共交通オープンデータ協議会
+        (DOCOMO BIKESHARE, INC. / Association for Open Data of Public Transportation),
+        CC BY 4.0 – https://creativecommons.org/licenses/by/4.0/ .
+        Veri UTC'ye dönüştürülmüş ve yeniden biçimlendirilmiştir.
+      raw_data_public: false   # Sözleşme 9.3: ODPT kullanım koşulları doğrulanmadı
+
+  - system_id: bicing
+    name: Bicing
+    country: ES
+    city: Barcelona
+    timezone: Europe/Madrid
+    language: en
+    feeds:
+      # Yalnızca GBFS 2.3 (/v2/) adresleri. Varsayılan /v3.0/ adresleri kullanılmaz.
+      # Adreslerde .json uzantısı yoktur; aynen kullanılır.
+      gbfs: https://barcelona.publicbikesystem.net/customer/gbfs/v2/gbfs.json
+      station_information: https://barcelona.publicbikesystem.net/customer/gbfs/v2/en/station_information
+      station_status: https://barcelona.publicbikesystem.net/customer/gbfs/v2/en/station_status
+    license:
+      name: null         # Doğrulanmadı
+      url: null          # system_information içinde lisans alanı yok
+      record_url: null
+      status: unverified
+      attribution: >-
+        Veri kaynağı: Bicing (Barcelona), GBFS 2.3 –
+        https://barcelona.publicbikesystem.net/customer/gbfs/v2/gbfs.json .
+        Veri UTC'ye dönüştürülmüş ve yeniden biçimlendirilmiştir.
+      raw_data_public: false   # Sözleşme 9.3: lisans doğrulanmadı
