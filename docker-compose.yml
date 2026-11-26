@@ -1,0 +1,57 @@
+# GBFS – geliştirme ortamı: tek broker'lı Apache Kafka (KRaft, ZooKeeper yok)
+#
+# Bağlantı adresleri:
+#   Windows host (Python collector / producer):  localhost:9092
+#   Docker ağı içinden (ör. Spark container'ı):  kafka:29092
+#
+# Başlatma: docker compose up -d
+# Durdurma: docker compose down      (veri kafka-data volume'ünde kalır)
+# Dikkat:   docker compose down -v   volume'ü ve tüm Kafka verisini siler.
+
+name: gbfs
+
+services:
+  kafka:
+    image: apache/kafka:4.4.0
+    hostname: kafka
+    ports:
+      # Yalnızca host'tan erişim (IPv4 ve IPv6 localhost); 29092 ve 9093 dışarı açılmaz.
+      # [::1] satırı, "localhost" adresini önce IPv6 ile deneyen istemcilerde gecikmeyi önler.
+      - "127.0.0.1:9092:9092"
+      - "[::1]:9092:9092"
+    environment:
+      # KRaft: tek node hem broker hem controller
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # Sabit küme kimliği: volume'deki veri bu kimlikle biçimlendirilir; değiştirmeyin.
+      CLUSTER_ID: 7-SvZRqCQFi5vKAwFG99-g
+
+      # Listener'lar
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+
+      # Tek broker için iç topic'lerin replikasyon değerleri
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+      # Veri dizini named volume üzerinde (imaj varsayılanı /tmp altındadır)
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:29092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+volumes:
+  kafka-data:
