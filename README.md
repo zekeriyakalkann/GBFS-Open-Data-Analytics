@@ -2,9 +2,9 @@
 
 Büyük Veri ve Açık Veri Analitiği dersi projesi. Üç şehrin bisiklet paylaşım sistemlerinden GBFS 2.3 verisi toplanır, akış hattıyla işlenir, analiz edilir ve görselleştirilir.
 
-**Teknik referans:** [GBFS_Nihai_Veri_Sozlesmesi.md](GBFS_Nihai_Veri_Sozlesmesi.md) (v1.3). Şema, dönüşüm, zaman damgası, kalite, lisans, Kafka mesaj ve Raw Message Layer kuralları bu belgede tanımlıdır. Kod ve yapılandırma bu belgeye uymalıdır. Önceki sürümler değiştirilmeden [v1.2](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md), [v1.1](GBFS_Nihai_Veri_Sozlesmesi_v1.1.md) ve [v1.0](GBFS_Nihai_Veri_Sozlesmesi_v1.0.md) dosyalarında saklanır; değişiklikler sözleşmenin 13. bölümündedir.
+**Teknik referans:** [GBFS_Nihai_Veri_Sozlesmesi.md](GBFS_Nihai_Veri_Sozlesmesi.md) (v1.5). Şema, dönüşüm, zaman damgası, kalite, lisans, Kafka mesaj, Raw Message Layer, Station Information ve Station Status işlenmiş katmanı kuralları bu belgede tanımlıdır. Kod ve yapılandırma bu belgeye uymalıdır. Önceki sürümler değiştirilmeden [v1.4](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md), [v1.3](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md), [v1.2](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md), [v1.1](GBFS_Nihai_Veri_Sozlesmesi_v1.1.md) ve [v1.0](GBFS_Nihai_Veri_Sozlesmesi_v1.0.md) dosyalarında saklanır; değişiklikler sözleşmenin 15. bölümündedir.
 
-**Durum:** Gün 4 – Collector (tek seferlik), Kafka producer, teslimat takibi ve replay çalışıyor. Spark 4.2.0 ortamında Raw Message Layer (Kafka → Parquet) çalışıyor. Henüz Station Information / Station Status işleme, scheduler veya dashboard kodu yok.
+**Durum:** Gün 5 – Collector (tek seferlik), Kafka producer, teslimat takibi ve replay çalışıyor. Spark 4.2.0 ortamında Raw Message Layer (Kafka → Parquet), Station Information ve Station Status işlenmiş katmanları (Raw Message Layer → Parquet) çalışıyor. Henüz DuckDB eşleştirmesi (SI–SS ASOF JOIN), scheduler veya dashboard kodu yok.
 
 ## Veri kaynakları
 
@@ -20,6 +20,8 @@ Endpoint adresleri, lisans bağlantıları ve kaynak gösterme metinleri `config
 
 Python, Apache Kafka, Apache Spark, Parquet, DuckDB, Streamlit, Docker
 
+Şu an kullanılanlar: Python (collector, producer, replay, testler), Kafka 4.4.0, Spark 4.2.0 (Docker), Parquet (ZSTD) ve Docker. DuckDB şimdilik yalnızca Parquet çıktılarını okuyup kontrol etmek için kullanılıyor; SI–SS eşleştirmesi (ASOF JOIN) ve Streamlit dashboard sonraki aşamalardır.
+
 ## Klasör yapısı
 
 ```
@@ -30,18 +32,18 @@ GBFS/
 ├── src/
 │   ├── collectors/         # GBFS HTTP toplayıcıları
 │   ├── kafka/              # Kafka producer, teslimat durumu ve replay
-│   ├── processors/         # Spark işleme (raw_messages.py: Raw Message Layer)
-│   ├── storage/            # Parquet ve DuckDB yazma/okuma
-│   ├── analytics/          # Analiz sorguları
-│   └── dashboard/          # Streamlit uygulaması
+│   ├── processors/         # Spark işleme (raw_messages.py: Raw Message Layer; station_information.py, station_status.py: işlenmiş katmanlar)
+│   ├── storage/            # Parquet ve DuckDB yazma/okuma (henüz boş)
+│   ├── analytics/          # Analiz sorguları, SI–SS ASOF JOIN (henüz boş)
+│   └── dashboard/          # Streamlit uygulaması (henüz boş)
 ├── data/
 │   ├── raw/                # API'den alınan orijinal JSON yanıtları (depoya eklenmez)
-│   ├── processed/          # Parquet: raw_messages/ (Kafka mesajları); işlenmiş tablolar ileride
-│   └── warehouse/          # DuckDB veritabanı
+│   ├── processed/          # Parquet: raw_messages/ (Kafka mesajları), station_information/, station_status/ (işlenmiş)
+│   └── warehouse/          # DuckDB veritabanı (henüz boş)
 ├── logs/                   # Uygulama logları
 ├── tests/                  # pytest testleri
 ├── docker/
-│   └── spark/              # spark-defaults.conf, Kafka smoke test'i, Raw Message Layer doğrulaması
+│   └── spark/              # spark-defaults.conf, Kafka smoke test'i, Raw Message Layer, SI ve SS doğrulama/test betikleri
 ├── checkpoint/             # Spark streaming checkpoint'leri (depoya eklenmez)
 ├── .venv/                  # Python sanal ortamı (depoya eklenmez)
 ├── docker-compose.yml      # Kafka servisi (KRaft, tek broker)
@@ -50,7 +52,9 @@ GBFS/
 ├── .gitignore
 ├── requirements.txt
 ├── README.md
-├── GBFS_Nihai_Veri_Sozlesmesi.md       # Veri sözleşmesi v1.3
+├── GBFS_Nihai_Veri_Sozlesmesi.md       # Veri sözleşmesi v1.5
+├── GBFS_Nihai_Veri_Sozlesmesi_v1.4.md  # v1.4 arşivi (değiştirilmez)
+├── GBFS_Nihai_Veri_Sozlesmesi_v1.3.md  # v1.3 arşivi (değiştirilmez)
 ├── GBFS_Nihai_Veri_Sozlesmesi_v1.2.md  # v1.2 arşivi (değiştirilmez)
 ├── GBFS_Nihai_Veri_Sozlesmesi_v1.1.md  # v1.1 arşivi (değiştirilmez)
 └── GBFS_Nihai_Veri_Sozlesmesi_v1.0.md  # v1.0 arşivi (değiştirilmez)
@@ -117,7 +121,7 @@ docker compose down        # Container'ı ve ağı kaldırır; Kafka verisi koru
 | Nereden | Adres | Örnek kullanım |
 | --- | --- | --- |
 | Windows host | `localhost:9092` | `.venv` içindeki Python collector ve producer (`.env`: `KAFKA_BOOTSTRAP_SERVERS`) |
-| Docker ağı (`gbfs_default`) içinden | `kafka:29092` | Aynı ağdaki container'lar, ör. ileride Spark |
+| Docker ağı (`gbfs_default`) içinden | `kafka:29092` | Aynı ağdaki container'lar, ör. Spark |
 
 Host portu yalnızca yerel makineye açıktır (`127.0.0.1` ve `[::1]`). Container içinden `localhost:9092` adresi kullanılmaz; orada `localhost` container'ın kendisidir.
 
@@ -131,7 +135,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafk
 
 Git Bash kullanılıyorsa, `/opt/...` yolunun Windows yoluna çevrilmemesi için komutun başına `MSYS_NO_PATHCONV=1` ekleyin.
 
-**Spark:** Kafka'yı `kafka:29092` üzerinden okuyabiliyor; veri işleme henüz yok (bkz. "Spark (Docker)"). Kafka'ya yalnızca collector yazıyor (aşağıdaki bölüm).
+**Spark:** Kafka'yı `kafka:29092` üzerinden okur ve Raw Message Layer'a yazar (bkz. "Spark (Docker)"). Spark Kafka'ya yazmaz ve offset commit etmez. Kafka'ya yalnızca collector ve replay yazar (aşağıdaki bölüm).
 
 ## Collector ve Kafka akışı
 
@@ -222,11 +226,24 @@ docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submi
 | Container yolu | Kaynak | Erişim | Kullanım |
 | --- | --- | --- | --- |
 | `/opt/gbfs` | Proje kökü | Salt okunur | Kod ve `config/` |
-| `/opt/gbfs/data/processed` | `data/processed` | Yazılabilir | Parquet çıktısı (`raw_messages/`) |
-| `/opt/gbfs/checkpoint` | `checkpoint/` | Yazılabilir | Streaming checkpoint'leri (`raw_messages_*`) |
+| `/opt/gbfs/data/processed` | `data/processed` | Yazılabilir | Parquet çıktısı (`raw_messages/`, `station_information/`, `station_status/`, geçici `_staging/`) |
+| `/opt/gbfs/checkpoint` | `checkpoint/` | Yazılabilir | Streaming checkpoint'leri (`raw_messages_*`, `station_information`, `station_status`) |
 | `/opt/spark-ivy` | `gbfs_spark-ivy` named volume | Yazılabilir | Connector önbelleği (`spark.jars.ivy`) |
 
 Bind mount'lar host dizinlerini kullandığı için Parquet ve checkpoint dosyaları container yeniden oluşturulsa da kalır. `docker compose -f docker-compose.spark.yml down -v` yalnızca `gbfs_spark-ivy` önbelleğini siler.
+
+### Çalıştırma sırası
+
+Onaylanan sıra (sözleşme 2. bölüm):
+
+```
+Collector  →  onaylı replay (pending/failed kayıtlar)  →  Raw Message Layer  →  Station Information, Station Status
+```
+
+- **Replay:** Yalnızca açıkça onaylandığında çalıştırılır. 27.11.2026 itibarıyla 11 `pending` kayıt gönderilmedi.
+- **Neden bu sıra:** Replay, Raw Message Layer'dan önce çalışırsa, sonradan gelen ve daha erken toplanmış kopyalar işlenmiş katmanlara geç girmez (sözleşme 13.10/3, 14.5).
+- **İşlenmiş katmanlar:** Station Information ve Station Status birbirinden bağımsızdır; ikisi de yalnızca Raw Message Layer'ı okur.
+- **Komutlar:** Her adımın komutu aşağıdaki bölümlerdedir.
 
 ### Raw Message Layer (Kafka → Parquet)
 
@@ -260,6 +277,164 @@ docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submi
 - **Checkpoint:** Çıktı dizini ve checkpoint birlikte korunmalı veya birlikte silinmelidir. Yalnızca birini silmek query'nin kaldığı yerden tutarlı devam etmesini bozar.
 - **DuckDB ile okuma:** `read_parquet('data/processed/raw_messages/station_status/**/*.parquet', hive_partitioning = true)`.
 
+### Station Information işlenmiş katmanı (Raw Message Layer → Parquet)
+
+`src/processors/station_information.py`, Raw Message Layer'daki Station Information mesajlarını sözleşmenin 3. bölümündeki şemaya dönüştürür (sözleşme 13. bölüm). Her istasyon tek satır olur. Aynı anlık görüntünün tekrarları ayıklanır.
+
+**Çalıştırma sırası:** Önce Raw Message Layer, sonra Station Information. Kafka'ya bağlanmaz; `--packages` gerekmez.
+
+```powershell
+# 1. Raw Message Layer (yeni Kafka mesajı varsa yazar)
+docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submit `
+  --packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.2.0 /opt/gbfs/src/processors/raw_messages.py
+
+# 2. Station Information dönüşümü: yeni ham dosyaları işler ve durur (trigger availableNow)
+docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submit `
+  /opt/gbfs/src/processors/station_information.py
+
+# 3. Doğrula (salt okunur): satırları ham JSON'dan bağımsız olarak hesaplanan beklenen satırlarla karşılaştırır
+docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submit `
+  /opt/gbfs/docker/spark/verify_station_information.py
+
+# Uçtan uca akış testi (yalnızca container'ın /tmp dizinini kullanır; proje verisine dokunmaz)
+docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submit `
+  /opt/gbfs/docker/spark/e2e_station_information.py
+```
+
+| | Yol |
+| --- | --- |
+| Girdi | `data/processed/raw_messages/station_information/` (yalnızca `_spark_metadata` günlüğündeki dosyalar) |
+| Çıktı | `data/processed/station_information/collected_date=YYYY-MM-DD/batch-NNNNNN.zstd.parquet` |
+| Checkpoint | `checkpoint/station_information/` |
+| Geçici | `data/processed/_staging/station_information/` (yalnızca bir batch yazılırken var) |
+
+**Kolonlar:** `system_id`, `station_id`, `name`, `lat`, `lon`, `capacity`, `source_last_updated`, `collection_id`, `collected_at`, `collected_date`. Sıkıştırma ZSTD, zaman damgaları `TIMESTAMP_MICROS` (UTC). Bölümleme yalnızca `collected_date` ile yapılır.
+
+- **Onaylanan kurallar (27.11.2026):** Negatif `capacity` reddedilir. Opsiyonel alanda eksik alan ile JSON `null` NULL olur. JSON metni olmayan `station_id` reddedilir.
+- **Tipler açıkça kontrol edilir:**
+  - JSON, Spark'ın VARIANT tipiyle okunur.
+  - `station_id` ve `name` JSON metni, `lat` ve `lon` JSON sayısı, `capacity` JSON tamsayısı olmalıdır. Uymayan istasyon reddedilir; değer dönüştürülmez.
+  - Örneğin `"capacity": "10"` veya `10.0` geçersizdir.
+  - `capacity` yoksa veya `null` ise NULL yazılır.
+- **Geçersiz kayıtlar:** Çıktıya yazılmaz. Her batch'in sonunda standart çıktıya snapshot bazında şu bilgiler yazılır:
+  - mesaj sayısı
+  - yazılan ve reddedilen istasyon sayısı, ret nedenleriyle
+  - `record_count − yazılan` farkı
+
+  Orijinal içerik Raw Message Layer'da kalır.
+- **Mükerrerler:** Anahtar `(system_id, source_last_updated)`, içerik `value_sha256`'dır.
+  - Aynı içerik tek snapshot olarak yazılır: en erken `collected_at`, eşitlikte en küçük `collection_id`.
+  - Daha önce yazılmış bir anahtarın kopyası yazılmaz. Watermark yoktur; replay ile gelen eski kayıtlar elenmez.
+  - Sonradan gelen, daha erken `collected_at`'li bir kopya, yazılmış snapshot'ın `collected_at` değerini değiştirmez.
+  - Bu etki SI–SS eşleştirmesinde DuckDB'de hesaplanacak `effective_collected_at` ile giderilecek (sözleşme 2. bölüm, 13.10/3; henüz uygulanmadı). Fiziksel `collected_at` değiştirilmez.
+  - Etkiyi azaltmak için yukarıdaki çalıştırma sırasına uyun.
+- **Aynı anahtar, farklı içerik:** Veri tutarsızlığıdır. Query durur, o batch'ten hiçbir şey yazılmaz, checkpoint ilerlemez ve tutarsız anahtarlar yazdırılır. Karantina mekanizması henüz yoktur (sözleşme 13.10).
+- **Tekrar çalıştırma:** Yeni ham dosya yoksa hiçbir dosya değişmez. Yarıda kalan bir batch aynı adlı dosyaları yeniden yazar; mükerrer dosya oluşmaz.
+- **Checkpoint:** Çıktı dizini ile checkpoint birlikte korunmalı veya birlikte silinmelidir. Çıktı dolu ama checkpoint yoksa iş başlamaz.
+- **DuckDB ile okuma:** `read_parquet('data/processed/station_information/**/*.parquet', hive_partitioning = true)`.
+
+**İlk çalıştırma (27.11.2026):** 12 ham SI mesajından 8 snapshot çıktı. 4 mesaj, aynı içerikli mükerrerdi: Citi Bike ve docomo'da 2'şer. 11.082 satır yazıldı: Citi Bike 5.038, docomo 3.872, Bicing 2.172. Reddedilen istasyon 0. `verify_station_information.py` 21/21, `e2e_station_information.py` 30/30 geçti.
+
+### Station Status işlenmiş katmanı (Raw Message Layer → Parquet)
+
+`src/processors/station_status.py`, Raw Message Layer'daki Station Status mesajlarını sözleşmenin 4. bölümündeki şemaya dönüştürür (sözleşme 14. bölüm).
+- Mimari Station Information katmanıyla aynıdır: foreachBatch, `availableNow`, aynı dedup ve dosya kuralları.
+- Mesaj doğrulama, dedup ve dosya bileşenleri `station_information.py`'den değiştirilmeden kullanılır.
+
+**Çalıştırma sırası:** Önce Raw Message Layer (yukarıda, 1. adım), sonra Station Status. Station Information'dan bağımsızdır.
+
+```powershell
+# Station Status dönüşümü: yeni ham dosyaları işler ve durur (trigger availableNow)
+docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submit `
+  /opt/gbfs/src/processors/station_status.py
+
+# Doğrula (salt okunur): satırları ham JSON'dan bağımsız olarak hesaplanan beklenen satırlarla karşılaştırır
+docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submit `
+  /opt/gbfs/docker/spark/verify_station_status.py
+
+# Uçtan uca akış testi (yalnızca container'ın /tmp dizinini kullanır)
+docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submit `
+  /opt/gbfs/docker/spark/e2e_station_status.py
+```
+
+| | Yol |
+| --- | --- |
+| Girdi | `data/processed/raw_messages/station_status/` |
+| Çıktı | `data/processed/station_status/collected_date=YYYY-MM-DD/batch-NNNNNN.zstd.parquet` |
+| Checkpoint | `checkpoint/station_status/` |
+| Geçici | `data/processed/_staging/station_status/` (yalnızca bir batch yazılırken var) |
+
+**Kolonlar:** `system_id`, `station_id`, `collection_id`, `num_bikes_available`, `num_docks_available`, `is_installed`, `is_renting`, `is_returning`, `last_reported_raw`, `last_reported`, `last_reported_age_sec`, `last_reported_quality`, `source_last_updated`, `collected_at`, `collected_date`.
+
+- **Boolean:**
+  - JSON `true`/`false` ve JSON tamsayısı `1`/`0` kabul edilir; Citi Bike `1/0` gönderir.
+  - `"true"`, `"1"`, `1.0` ve `2` reddedilir.
+  - Eksik veya `null` değer reddedilir.
+- **Sayaçlar:**
+  - JSON tamsayısı olmalı ve negatif olmamalıdır; metin, ondalık sayı ve boolean reddedilir.
+  - `num_bikes_available` zorunludur.
+  - `num_docks_available` yoksa veya `null` ise NULL yazılır.
+- **`last_reported`:**
+  - JSON tamsayısı (POSIX sn) olmalıdır; birim dönüşümü yapılmaz.
+  - TIMESTAMP aralığının dışındaki değer reddedilir (ör. milisaniye/mikrosaniye birimi).
+  - Negatif, 2000 öncesi ve gelecek değerler `ANOMALOUS` olarak korunur.
+- **Yaş ve kalite:**
+  - `last_reported_age_sec = source_last_updated − last_reported_raw`; `collected_at` ve sistem saati kullanılmaz.
+  - Kalite bayrağı (`OK` / `STALE` / `ANOMALOUS`) sözleşme 8.2'ye göre belirlenir.
+  - Eşikler `config/settings.yaml` → `quality` ile aynıdır; container'da PyYAML olmadığı için kodda sabit olarak tanımlıdır ve testler eşitliği doğrular.
+- **Mükerrerler ve tutarsızlık:**
+  - Anahtar `(system_id, source_last_updated)`.
+  - Aynı içerikte en erken `collected_at` seçilir, eşitlikte en küçük `collection_id`.
+  - Farklı içerik gelirse query durur (`SnapshotConflictError`).
+  - Geç gelen eski kopya için Station Information ile aynı karar geçerlidir: eşleştirmede `effective_collected_at` kullanılacak (sözleşme 14.5).
+- **Geçersiz kayıtlar:** Çıktıya yazılmaz. Batch özetinde snapshot bazında ret nedenleri ve kalite dağılımı yazdırılır.
+- **DuckDB ile okuma:** `read_parquet('data/processed/station_status/**/*.parquet', hive_partitioning = true)`.
+
+**İlk çalıştırma (27.11.2026):**
+- 12 ham SS mesajından 8 snapshot çıktı; 4 mesaj, aynı içerikli mükerrerdi.
+- 11.082 satır yazıldı: Citi Bike 5.038, docomo 3.872, Bicing 2.172. Reddedilen istasyon 0.
+- Kalite: `OK` 10.965, `STALE` 41, `ANOMALOUS` 76. `ANOMALOUS` satırların hepsi Citi Bike'ta ve `last_reported = 86400`.
+- `verify_station_status.py` 27/27, `e2e_station_status.py` 24/24 geçti.
+
+## Testler
+
+Birim testleri Windows'ta, `.venv` etkin bir PowerShell'de çalıştırılır (proje kökünde):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pytest -q                                            # bütün birim testleri
+python -m pytest tests/test_station_status.py -q               # tek dosya
+$env:GBFS_RUN_INTEGRATION = "1"; python -m pytest -m integration -v   # gerçek GBFS API'lerine bağlanır
+```
+
+- **Spark birim testleri:** Yerel bir SparkSession kullanır. Spark ile dosya yazmaz, bu yüzden `winutils.exe` gerekmez. Kafka'ya bağlanmaz.
+- **Venv:** `.venv` etkin değilse Spark'ın Python worker'ı sistemdeki başka bir Python'u seçebilir.
+- **Entegrasyon testi:** Varsayılan olarak atlanır; gerçek GBFS API'lerine bağlanır.
+- **Gün 5 sonu (27.11.2026):** 299 test geçti, 1 test (entegrasyon) atlandı. Tam çalıştırma yaklaşık 10 dakika sürer.
+- **Container testleri:** Dosya yazan akış testleri ve gerçek veri doğrulamaları Spark container'ında çalışır:
+  - `verify_raw_messages.py`
+  - `verify_station_information.py`, `e2e_station_information.py`
+  - `verify_station_status.py`, `e2e_station_status.py`
+
+  Komutları ilgili bölümlerdedir. `verify_*` betikleri salt okunurdur. `e2e_*` betikleri yalnızca container'ın `/tmp` dizinine yazar.
+
+## Bilinen sınırlamalar ve sonraki aşamalar
+
+Aşağıdakiler **henüz uygulanmadı**:
+
+| Konu | Durum / sözleşme |
+| --- | --- |
+| SI–SS ASOF JOIN (DuckDB) | Sonraki aşama. Kural: sözleşme 2. bölüm |
+| `effective_collected_at` görünümü | Karar verildi: Raw Message Layer'dan `MIN(collected_at)`, anahtar `(system_id, source_last_updated)`. ASOF JOIN ile birlikte uygulanacak (sözleşme 2. bölüm). |
+| `si_matched` alanı | ASOF JOIN çıktısında (sözleşme 2. bölüm, 14.10/3) |
+| `num_bikes_available + num_docks_available > capacity` kontrolü | SI–SS eşleştirmesi gerektirir (sözleşme 6.2 kural 9, 14.10/3) |
+| `is_installed` / `is_renting` / `is_returning` çapraz analizi | Veri kalitesi aşaması (sözleşme 14.10/5) |
+| Kalıcı veri kalite tablosu ve kalıcı ret kayıtları | Şu an yalnızca batch özeti (standart çıktı) ve ham katmandan yeniden hesaplama (sözleşme 8.4, 13.7, 13.10/2) |
+| Farklı içerikli snapshot için karantina | Şu an query durur (sözleşme 13.5, 13.10/1) |
+| Çakışma sonrası bildirim ve runbook | Yok (sözleşme 13.10/6) |
+| Kafka saklama süresi (7 gün) dolmuş mesajların kurtarılması | Strateji yok; Raw Message Layer `failOnDataLoss=true` ile durur (sözleşme 11.5, 12.7, 13.10/7) |
+| Scheduler ve Streamlit dashboard | Yok; bütün işler elle, tek seferlik çalıştırılır |
+
 ## Windows ve Docker ortamlarının ayrımı
 
 Proje iki ayrı çalışma ortamı kullanır:
@@ -271,11 +446,13 @@ Proje iki ayrı çalışma ortamı kullanır:
 | Kafka adresi | `localhost:9092` | `kafka:29092` |
 | Dosya yolları | `C:\Users\...\GBFS\...` | Container içi yollar, ör. `/opt/kafka`, `/var/lib/kafka/data` |
 
-Bu iki ortam aynı dosya sistemini veya aynı `localhost` adresini paylaşmaz. Proje dosyaları container'lara bağlanmamıştır. Kafka verisi Windows dosya sisteminde değil, Docker volume'ündedir.
+Bu iki ortam aynı `localhost` adresini paylaşmaz.
+- **Kafka container'ı:** Proje dosyalarını görmez. Kafka verisi Windows dosya sisteminde değil, `gbfs_kafka-data` Docker volume'ündedir.
+- **Spark container'ı:** Proje kökü bind mount ile salt okunur olarak `/opt/gbfs` altına bağlanır. `data/processed` ve `checkpoint/` yazılabilir olarak bağlanır (bkz. "Spark (Docker)" → Dizinler).
 
 ## Windows ve Spark ile bilinen riskler
 
-Bu maddeler henüz uygulanmadı. Spark kodu yazılırken ele alınacak.
+Spark işleri Docker'da çalışır. Aşağıdaki riskler yalnızca Windows'ta yerel Spark kullanan birim testlerini ilgilendirir. Birim testleri dosya yazmadığı için `HADOOP_HOME` ve `winutils.exe` gerekmez. Testleri `.venv` etkin bir PowerShell'de çalıştırın (bkz. "Testler").
 
 | Risk | Belirti | Gerekli önlem |
 | --- | --- | --- |
