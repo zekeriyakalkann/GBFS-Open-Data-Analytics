@@ -2,9 +2,9 @@
 
 Büyük Veri ve Açık Veri Analitiği dersi projesi. Üç şehrin bisiklet paylaşım sistemlerinden GBFS 2.3 verisi toplanır, akış hattıyla işlenir, analiz edilir ve görselleştirilir.
 
-**Teknik referans:** [GBFS_Nihai_Veri_Sozlesmesi.md](GBFS_Nihai_Veri_Sozlesmesi.md) (v1.5). Şema, dönüşüm, zaman damgası, kalite, lisans, Kafka mesaj, Raw Message Layer, Station Information ve Station Status işlenmiş katmanı kuralları bu belgede tanımlıdır. Kod ve yapılandırma bu belgeye uymalıdır. Önceki sürümler değiştirilmeden [v1.4](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md), [v1.3](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md), [v1.2](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md), [v1.1](GBFS_Nihai_Veri_Sozlesmesi_v1.1.md) ve [v1.0](GBFS_Nihai_Veri_Sozlesmesi_v1.0.md) dosyalarında saklanır; değişiklikler sözleşmenin 15. bölümündedir.
+**Teknik referans:** [GBFS_Nihai_Veri_Sozlesmesi.md](GBFS_Nihai_Veri_Sozlesmesi.md) (v1.6). Şema, dönüşüm, zaman damgası, kalite, lisans, Kafka mesaj, Raw Message Layer, Station Information ve Station Status işlenmiş katmanı ile DuckDB zamansal katmanı kuralları bu belgede tanımlıdır. Kod ve yapılandırma bu belgeye uymalıdır. Önceki sürümler değiştirilmeden [v1.5](GBFS_Nihai_Veri_Sozlesmesi_v1.5.md), [v1.4](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md), [v1.3](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md), [v1.2](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md), [v1.1](GBFS_Nihai_Veri_Sozlesmesi_v1.1.md) ve [v1.0](GBFS_Nihai_Veri_Sozlesmesi_v1.0.md) dosyalarında saklanır; değişiklikler sözleşmenin 16. bölümündedir.
 
-**Durum:** Gün 5 – Collector (tek seferlik), Kafka producer, teslimat takibi ve replay çalışıyor. Spark 4.2.0 ortamında Raw Message Layer (Kafka → Parquet), Station Information ve Station Status işlenmiş katmanları (Raw Message Layer → Parquet) çalışıyor. Henüz DuckDB eşleştirmesi (SI–SS ASOF JOIN), scheduler veya dashboard kodu yok.
+**Durum:** Gün 7 – Collector (tek seferlik), Kafka producer, teslimat takibi ve replay çalışıyor. Spark 4.2.0 ortamında Raw Message Layer (Kafka → Parquet), Station Information ve Station Status işlenmiş katmanları (Raw Message Layer → Parquet) çalışıyor. DuckDB zamansal katmanı (`effective_collected_at` ve SI–SS ASOF LEFT JOIN görünümleri) çalışıyor. Henüz scheduler, veri kalite raporu veya dashboard kodu yok.
 
 ## Veri kaynakları
 
@@ -20,7 +20,7 @@ Endpoint adresleri, lisans bağlantıları ve kaynak gösterme metinleri `config
 
 Python, Apache Kafka, Apache Spark, Parquet, DuckDB, Streamlit, Docker
 
-Şu an kullanılanlar: Python (collector, producer, replay, testler), Kafka 4.4.0, Spark 4.2.0 (Docker), Parquet (ZSTD) ve Docker. DuckDB şimdilik yalnızca Parquet çıktılarını okuyup kontrol etmek için kullanılıyor; SI–SS eşleştirmesi (ASOF JOIN) ve Streamlit dashboard sonraki aşamalardır.
+Şu an kullanılanlar: Python (collector, producer, replay, testler), Kafka 4.4.0, Spark 4.2.0 (Docker), Parquet (ZSTD) ve Docker. DuckDB 2.0.1, Parquet katmanları üzerinde bellekte tanımlanan zamansal görünümler (`effective_collected_at`, SI–SS ASOF LEFT JOIN) için kullanılıyor; kalıcı `.duckdb` dosyası yok. Streamlit dashboard sonraki aşamadır.
 
 ## Klasör yapısı
 
@@ -34,12 +34,12 @@ GBFS/
 │   ├── kafka/              # Kafka producer, teslimat durumu ve replay
 │   ├── processors/         # Spark işleme (raw_messages.py: Raw Message Layer; station_information.py, station_status.py: işlenmiş katmanlar)
 │   ├── storage/            # Parquet ve DuckDB yazma/okuma (henüz boş)
-│   ├── analytics/          # Analiz sorguları, SI–SS ASOF JOIN (henüz boş)
+│   ├── analytics/          # DuckDB zamansal katmanı (temporal_views.py: görünümler; verify_temporal_views.py: doğrulama)
 │   └── dashboard/          # Streamlit uygulaması (henüz boş)
 ├── data/
 │   ├── raw/                # API'den alınan orijinal JSON yanıtları (depoya eklenmez)
 │   ├── processed/          # Parquet: raw_messages/ (Kafka mesajları), station_information/, station_status/ (işlenmiş)
-│   └── warehouse/          # DuckDB veritabanı (henüz boş)
+│   └── warehouse/          # DuckDB veritabanı için ayrıldı (boş; görünümler bellekte kurulur, .duckdb dosyası yok)
 ├── logs/                   # Uygulama logları
 ├── tests/                  # pytest testleri
 ├── docker/
@@ -52,7 +52,8 @@ GBFS/
 ├── .gitignore
 ├── requirements.txt
 ├── README.md
-├── GBFS_Nihai_Veri_Sozlesmesi.md       # Veri sözleşmesi v1.5
+├── GBFS_Nihai_Veri_Sozlesmesi.md       # Veri sözleşmesi v1.6
+├── GBFS_Nihai_Veri_Sozlesmesi_v1.5.md  # v1.5 arşivi (değiştirilmez)
 ├── GBFS_Nihai_Veri_Sozlesmesi_v1.4.md  # v1.4 arşivi (değiştirilmez)
 ├── GBFS_Nihai_Veri_Sozlesmesi_v1.3.md  # v1.3 arşivi (değiştirilmez)
 ├── GBFS_Nihai_Veri_Sozlesmesi_v1.2.md  # v1.2 arşivi (değiştirilmez)
@@ -237,12 +238,13 @@ Bind mount'lar host dizinlerini kullandığı için Parquet ve checkpoint dosyal
 Onaylanan sıra (sözleşme 2. bölüm):
 
 ```
-Collector  →  onaylı replay (pending/failed kayıtlar)  →  Raw Message Layer  →  Station Information, Station Status
+Collector  →  onaylı replay (pending/failed kayıtlar)  →  Raw Message Layer  →  Station Information, Station Status  →  DuckDB zamansal görünümleri
 ```
 
-- **Replay:** Yalnızca açıkça onaylandığında çalıştırılır. 27.11.2026 itibarıyla 11 `pending` kayıt gönderilmedi.
+- **Replay:** Yalnızca açıkça onaylandığında çalıştırılır. 26.11.2026 backfill'inden kalan 11 `pending` kayıt, 27.11.2026 21:32Z'de onaylı replay ile gönderildi (11/11 `delivered`; sözleşme 11.4). Şu an `pending` kayıt yok.
 - **Neden bu sıra:** Replay, Raw Message Layer'dan önce çalışırsa, sonradan gelen ve daha erken toplanmış kopyalar işlenmiş katmanlara geç girmez (sözleşme 13.10/3, 14.5).
 - **İşlenmiş katmanlar:** Station Information ve Station Status birbirinden bağımsızdır; ikisi de yalnızca Raw Message Layer'ı okur.
+- **DuckDB zamansal görünümleri:** Ayrı bir işleme adımı değildir; Parquet katmanları üzerinde okuma anında, bağlantı başına tanımlanır (aşağıdaki "DuckDB zamansal katmanı" bölümü).
 - **Komutlar:** Her adımın komutu aşağıdaki bölümlerdedir.
 
 ### Raw Message Layer (Kafka → Parquet)
@@ -326,7 +328,7 @@ docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submi
   - Aynı içerik tek snapshot olarak yazılır: en erken `collected_at`, eşitlikte en küçük `collection_id`.
   - Daha önce yazılmış bir anahtarın kopyası yazılmaz. Watermark yoktur; replay ile gelen eski kayıtlar elenmez.
   - Sonradan gelen, daha erken `collected_at`'li bir kopya, yazılmış snapshot'ın `collected_at` değerini değiştirmez.
-  - Bu etki SI–SS eşleştirmesinde DuckDB'de hesaplanacak `effective_collected_at` ile giderilecek (sözleşme 2. bölüm, 13.10/3; henüz uygulanmadı). Fiziksel `collected_at` değiştirilmez.
+  - Bu etki SI–SS eşleştirmesinde DuckDB'de hesaplanan `effective_collected_at` ile giderilir (sözleşme 2. bölüm, 13.10/3, 15; uygulandı, aşağıdaki "DuckDB zamansal katmanı" bölümü). Fiziksel `collected_at` değiştirilmez.
   - Etkiyi azaltmak için yukarıdaki çalıştırma sırasına uyun.
 - **Aynı anahtar, farklı içerik:** Veri tutarsızlığıdır. Query durur, o batch'ten hiçbir şey yazılmaz, checkpoint ilerlemez ve tutarsız anahtarlar yazdırılır. Karantina mekanizması henüz yoktur (sözleşme 13.10).
 - **Tekrar çalıştırma:** Yeni ham dosya yoksa hiçbir dosya değişmez. Yarıda kalan bir batch aynı adlı dosyaları yeniden yazar; mükerrer dosya oluşmaz.
@@ -334,6 +336,8 @@ docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submi
 - **DuckDB ile okuma:** `read_parquet('data/processed/station_information/**/*.parquet', hive_partitioning = true)`.
 
 **İlk çalıştırma (27.11.2026):** 12 ham SI mesajından 8 snapshot çıktı. 4 mesaj, aynı içerikli mükerrerdi: Citi Bike ve docomo'da 2'şer. 11.082 satır yazıldı: Citi Bike 5.038, docomo 3.872, Bicing 2.172. Reddedilen istasyon 0. `verify_station_information.py` 21/21, `e2e_station_information.py` 30/30 geçti.
+
+**Gün 6: ikinci çalıştırma, batch 1 (27.11.2026 ~21:45Z):** Replay edilen 5 SI mesajı işlendi ve 5 yeni snapshot oluştu (mükerrer 0, reddedilen 0, 7.475 satır, `batch-000001.zstd.parquet`). Toplam: 17 ham mesaj, **13 snapshot, 18.557 satır** (Citi Bike 7.557, docomo 7.742, Bicing 3.258). `verify_station_information.py` 21/21. Batch 0 kaydı yukarıda olduğu gibi duruyor (sözleşme 13.9).
 
 ### Station Status işlenmiş katmanı (Raw Message Layer → Parquet)
 
@@ -386,7 +390,7 @@ docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submi
   - Anahtar `(system_id, source_last_updated)`.
   - Aynı içerikte en erken `collected_at` seçilir, eşitlikte en küçük `collection_id`.
   - Farklı içerik gelirse query durur (`SnapshotConflictError`).
-  - Geç gelen eski kopya için Station Information ile aynı karar geçerlidir: eşleştirmede `effective_collected_at` kullanılacak (sözleşme 14.5).
+  - Geç gelen eski kopya için Station Information ile aynı karar geçerlidir: eşleştirmede `effective_collected_at` kullanılır (sözleşme 14.5, 15; uygulandı).
 - **Geçersiz kayıtlar:** Çıktıya yazılmaz. Batch özetinde snapshot bazında ret nedenleri ve kalite dağılımı yazdırılır.
 - **DuckDB ile okuma:** `read_parquet('data/processed/station_status/**/*.parquet', hive_partitioning = true)`.
 
@@ -396,6 +400,79 @@ docker compose -f docker-compose.spark.yml exec spark /opt/spark/bin/spark-submi
 - Kalite: `OK` 10.965, `STALE` 41, `ANOMALOUS` 76. `ANOMALOUS` satırların hepsi Citi Bike'ta ve `last_reported = 86400`.
 - `verify_station_status.py` 27/27, `e2e_station_status.py` 24/24 geçti.
 
+**Gün 6: ikinci çalıştırma, batch 1 (27.11.2026 ~21:46Z):**
+- Replay edilen 6 SS mesajı işlendi ve 6 yeni snapshot oluştu (mükerrer 0, reddedilen 0, 9.994 satır, `batch-000001.zstd.parquet`).
+- Batch 1 kalitesi: `OK` 9.884, `STALE` 34, `ANOMALOUS` 76. Citi Bike'ın replay edilen 2 snapshot'ında aynı 38 istasyon `last_reported = 86400` ile `ANOMALOUS`.
+- Toplam: 18 ham mesaj, **14 snapshot, 21.076 satır** (Citi Bike 10.076, docomo 7.742, Bicing 3.258).
+- Toplam kalite: `OK` **20.849**, `STALE` **75**, `ANOMALOUS` **152**.
+- `verify_station_status.py` 27/27. Batch 0 kaydı yukarıda olduğu gibi duruyor (sözleşme 14.9).
+
+## DuckDB zamansal katmanı
+
+`src/analytics/temporal_views.py`, sözleşmenin 2. bölümündeki SI–SS eşleştirme kuralını DuckDB görünümleri (VIEW) olarak uygular (sözleşme 15. bölüm).
+- **Görünümler bellektedir ve bağlantı başına tanımlanır.** Tablo, kalıcı `.duckdb` dosyası veya yeni Parquet dosyası oluşturulmaz.
+- **Parquet katmanları yalnızca okunur.** Spark, Kafka ve checkpoint'lere dokunulmaz; Docker gerekmez.
+- **Çalıştırma sırası:** Raw Message Layer ve iki işlenmiş katman çalıştırıldıktan sonra kullanılır. Görünümler her sorguda Parquet dosyalarının o anki hâlini okur.
+
+**Kullanım** (Windows, proje kökünde, `.venv` etkin):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m src.analytics.temporal_views          # görünümleri bellekte kurar, her görünümün satır sayısını yazdırır
+python -m src.analytics.verify_temporal_views   # salt okunur bağımsız doğrulama (çıkış kodu 0 = hepsi geçti)
+python -m src.analytics.verify_temporal_views --stage asof   # tek aşama: station_information | station_status | asof | all
+```
+
+Python'dan:
+
+```python
+import duckdb
+from src.analytics.temporal_views import create_temporal_views
+
+con = duckdb.connect()            # bellekte
+create_temporal_views(con)        # data/processed (config/settings.yaml → paths.processed)
+con.sql("SELECT system_id, si_matched, count(*) FROM station_status_si_asof GROUP BY ALL")
+```
+
+| Görünüm | İçerik |
+| --- | --- |
+| `raw_messages_station_information`, `raw_messages_station_status` | Raw Message Layer (`read_parquet`, sözleşme 12.9) |
+| `station_information`, `station_status` | İşlenmiş katmanlar (sözleşme 13.8, 14.8) |
+| `station_information_effective` | SI kolonları + `effective_collected_at` |
+| `station_status_effective` | SS kolonları + `effective_collected_at` |
+| `station_status_si_asof` | SS kolonları + `effective_collected_at` + `si_collection_id`, `si_source_last_updated`, `si_effective_collected_at`, `name`, `lat`, `lon`, `capacity`, `si_matched`, `capacity_exceeded` |
+
+**`effective_collected_at`** (sözleşme 15.3): Her snapshot `(system_id, source_last_updated)` için ilk gözlem zamanı. Hesaplama şöyle yapılır:
+- İşlenmiş satırın `collection_id`'si ile Raw Message Layer'dan seçilen snapshot'ın içeriği (`value_sha256`) bulunur.
+- Aynı anahtarlı, `sha256_valid = true` olan ve içeriği bununla aynı olan bütün ham kopyaların `MIN(collected_at)` değeri alınır.
+- SHA-256'sı geçersiz veya içeriği farklı kopyalar sayılmaz.
+- Fiziksel `collected_at` kolonu değişmez.
+- SI ve SS aynı SQL şablonunu kullanır.
+
+**ASOF LEFT JOIN** (sözleşme 15.4):
+
+```sql
+FROM station_status_effective AS ss
+ASOF LEFT JOIN station_information_effective AS si
+  ON  ss.system_id  = si.system_id
+  AND ss.station_id = si.station_id
+  AND ss.effective_collected_at >= si.effective_collected_at
+```
+
+- **Eşleşme:** İstasyon bazında. Her SS satırı, aynı istasyonun SS zamanına kadarki (eşit dahil) en güncel SI satırıyla eşleşir. Gelecekteki SI hiçbir zaman eşleşmez.
+- **Karşılaştırılan zaman:** Toplama zamanıdır (`effective_collected_at`). `source_last_updated` ve `last_reported` kullanılmaz.
+- **Eski snapshot ile eşleşme:** En güncel SI'de olmayan bir istasyon, eski SI kaydıyla eşleşir. Kullanılan görüntü `si_source_last_updated` / `si_collection_id` ile görülür.
+- **SS satırları:** Hiçbiri silinmez, çoğaltılmaz veya değiştirilmez.
+- **`si_matched`:** Uygun SI bulunduysa `true`, bulunamadıysa `false`. `false` olduğunda SI kolonları ve `capacity_exceeded` NULL olur.
+- **`capacity_exceeded`:** `num_bikes_available + num_docks_available > capacity` (sözleşme 6.2 kural 9). Eşleşme yoksa, `capacity` NULL'sa veya `num_docks_available` NULL'sa değeri NULL'dur (değerlendirilemez). `capacity = 0` normal şekilde değerlendirilir. Satırlar reddedilmez, değerler düzeltilmez.
+
+**Doğrulama (28.11.2026):**
+- `verify_temporal_views.py` 29/29 (SI 9, SS 9, ASOF 11).
+- `*_effective` satırları işlenmiş katmanlarla aynı: 18.557 / 21.076. `station_status_si_asof` 21.076 satır.
+- **Eşleşen 21.076, eşleşmeyen 0**; gelecekteki SI ile eşleşme 0.
+- `capacity_exceeded`: `true` 2 (Citi Bike), `false` 21.074, NULL 0.
+- Bu veride `effective_collected_at` her satırda fiziksel `collected_at`'e eşit, çünkü mükerrer kopyaların hepsi seçilen çekimden sonra gelmiş. Geç gelen erken kopya davranışı `tests/test_temporal_views.py` ile doğrulanır.
+
 ## Testler
 
 Birim testleri Windows'ta, `.venv` etkin bir PowerShell'de çalıştırılır (proje kökünde):
@@ -404,13 +481,25 @@ Birim testleri Windows'ta, `.venv` etkin bir PowerShell'de çalıştırılır (p
 .\.venv\Scripts\Activate.ps1
 python -m pytest -q                                            # bütün birim testleri
 python -m pytest tests/test_station_status.py -q               # tek dosya
+python -m pytest tests/test_temporal_views.py -q               # DuckDB zamansal katmanı (birkaç saniye)
 $env:GBFS_RUN_INTEGRATION = "1"; python -m pytest -m integration -v   # gerçek GBFS API'lerine bağlanır
 ```
 
 - **Spark birim testleri:** Yerel bir SparkSession kullanır. Spark ile dosya yazmaz, bu yüzden `winutils.exe` gerekmez. Kafka'ya bağlanmaz.
+- **DuckDB testleri** (`tests/test_temporal_views.py`, 24 test): Sentetik Parquet dosyalarını yalnızca pytest'in `tmp_path` dizinine DuckDB `COPY` ile yazar. Spark ve Docker gerektirmez. Kapsadığı durumlar:
+  - geç gelen erken kopya (SI ve SS);
+  - SHA-256'sı geçersiz veya içeriği farklı kopyaların dışlanması;
+  - replay mükerrerleri;
+  - eşit zamanda eşleşme ve gelecekteki SI ile eşleşmeme;
+  - sistemler arası ayrım;
+  - eski SI snapshot'ıyla eşleşme;
+  - kapasite durumları;
+  - doğrulama betiği;
+  - Parquet dosyalarının değişmediği.
 - **Venv:** `.venv` etkin değilse Spark'ın Python worker'ı sistemdeki başka bir Python'u seçebilir.
 - **Entegrasyon testi:** Varsayılan olarak atlanır; gerçek GBFS API'lerine bağlanır.
-- **Gün 5 sonu (27.11.2026):** 299 test geçti, 1 test (entegrasyon) atlandı. Tam çalıştırma yaklaşık 10 dakika sürer.
+- **Gün 7 (28.11.2026):** 323 test geçti, 1 test (entegrasyon) atlandı. Tam çalıştırma yaklaşık 11 dakika sürer. Gün 5 sonunda 299 test geçmişti; fark `tests/test_temporal_views.py`'deki 24 testtir.
+- **Gerçek veri doğrulaması (Windows, Docker gerekmez):** `python -m src.analytics.verify_temporal_views` (salt okunur, bellekteki DuckDB).
 - **Container testleri:** Dosya yazan akış testleri ve gerçek veri doğrulamaları Spark container'ında çalışır:
   - `verify_raw_messages.py`
   - `verify_station_information.py`, `e2e_station_information.py`
@@ -420,16 +509,15 @@ $env:GBFS_RUN_INTEGRATION = "1"; python -m pytest -m integration -v   # gerçek 
 
 ## Bilinen sınırlamalar ve sonraki aşamalar
 
-Aşağıdakiler **henüz uygulanmadı**:
+Aşağıdakiler **henüz uygulanmadı** veya bilinen sınırlamadır:
 
 | Konu | Durum / sözleşme |
 | --- | --- |
-| SI–SS ASOF JOIN (DuckDB) | Sonraki aşama. Kural: sözleşme 2. bölüm |
-| `effective_collected_at` görünümü | Karar verildi: Raw Message Layer'dan `MIN(collected_at)`, anahtar `(system_id, source_last_updated)`. ASOF JOIN ile birlikte uygulanacak (sözleşme 2. bölüm). |
-| `si_matched` alanı | ASOF JOIN çıktısında (sözleşme 2. bölüm, 14.10/3) |
-| `num_bikes_available + num_docks_available > capacity` kontrolü | SI–SS eşleştirmesi gerektirir (sözleşme 6.2 kural 9, 14.10/3) |
 | `is_installed` / `is_renting` / `is_returning` çapraz analizi | Veri kalitesi aşaması (sözleşme 14.10/5) |
-| Kalıcı veri kalite tablosu ve kalıcı ret kayıtları | Şu an yalnızca batch özeti (standart çıktı) ve ham katmandan yeniden hesaplama (sözleşme 8.4, 13.7, 13.10/2) |
+| Kalıcı veri kalite tablosu ve kalıcı ret kayıtları | Şu an yalnızca batch özeti (standart çıktı) ve ham katmandan yeniden hesaplama (sözleşme 8.4, 13.7, 13.10/2). `si_matched = false` ve `capacity_exceeded = true` satırları `station_status_si_asof` görünümünde var, ama bunları sayan bir rapor yok (sözleşme 8.4, 15.10/3). |
+| Boş katmanda DuckDB görünümleri | Bir feed'in Parquet dizininde hiç dosya yoksa `create_temporal_views` hata verir (`IO Error: No files found`); temiz kurulumda ilk işlemeden önce kullanılamaz (sözleşme 15.10/1) |
+| Kalıcı DuckDB veritabanı | Yok; görünümler her bağlantıda yeniden kurulur, `data/warehouse/` boş (sözleşme 15.10/2) |
+| Geç gelen erken kopyanın gerçek veride gözlenmesi | 28.11.2026 verisinde yok; `effective_collected_at` davranışı yalnızca sentetik testlerle doğrulandı (sözleşme 15.9, 15.10/4) |
 | Farklı içerikli snapshot için karantina | Şu an query durur (sözleşme 13.5, 13.10/1) |
 | Çakışma sonrası bildirim ve runbook | Yok (sözleşme 13.10/6) |
 | Kafka saklama süresi (7 gün) dolmuş mesajların kurtarılması | Strateji yok; Raw Message Layer `failOnDataLoss=true` ile durur (sözleşme 11.5, 12.7, 13.10/7) |
@@ -441,7 +529,7 @@ Proje iki ayrı çalışma ortamı kullanır:
 
 | | Windows geliştirme ortamı | Docker Linux container ortamı |
 | --- | --- | --- |
-| Neler çalışır | Python 3.13 (`.venv`), VS Code, PySpark paketi, Java 21 | Kafka (`gbfs-kafka-1`), Spark (`gbfs-spark-spark-1`) |
+| Neler çalışır | Python 3.13 (`.venv`), VS Code, PySpark paketi, Java 21, DuckDB zamansal görünümleri (`src/analytics/`) | Kafka (`gbfs-kafka-1`), Spark (`gbfs-spark-spark-1`) |
 | İşletim sistemi | Windows 11 | Linux (Docker Desktop'ın WSL2 sanal makinesi) |
 | Kafka adresi | `localhost:9092` | `kafka:29092` |
 | Dosya yolları | `C:\Users\...\GBFS\...` | Container içi yollar, ör. `/opt/kafka`, `/var/lib/kafka/data` |

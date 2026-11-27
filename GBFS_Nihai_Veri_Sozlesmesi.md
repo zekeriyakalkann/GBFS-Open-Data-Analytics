@@ -1,11 +1,11 @@
 # GBFS 2.3 Nihai Veri Sözleşmesi
 
 **Proje:** GBFS ile Dünya Bisiklet Paylaşım Sistemlerinin Canlı Akışı
-**Sürüm:** 1.5 · **Tarih:** 27.11.2026 · **Önceki sürümler:** 1.4, 1.3, 1.2, 1.1 ve 1.0, değiştirilmeden [GBFS_Nihai_Veri_Sozlesmesi_v1.4.md](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.3.md](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.2.md](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.1.md](GBFS_Nihai_Veri_Sozlesmesi_v1.1.md) ve [GBFS_Nihai_Veri_Sozlesmesi_v1.0.md](GBFS_Nihai_Veri_Sozlesmesi_v1.0.md) dosyalarında saklanır.
+**Sürüm:** 1.6 · **Tarih:** 28.11.2026 · **Önceki sürümler:** 1.5, 1.4, 1.3, 1.2, 1.1 ve 1.0, değiştirilmeden [GBFS_Nihai_Veri_Sozlesmesi_v1.5.md](GBFS_Nihai_Veri_Sozlesmesi_v1.5.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.4.md](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.3.md](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.2.md](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.1.md](GBFS_Nihai_Veri_Sozlesmesi_v1.1.md) ve [GBFS_Nihai_Veri_Sozlesmesi_v1.0.md](GBFS_Nihai_Veri_Sozlesmesi_v1.0.md) dosyalarında saklanır.
 
-Bu sürüm v1.4'ün yerine geçer. Kaynaklar, Kafka mesaj modeli, Raw Message Layer ve Station Information işlenmiş katmanı değişmedi. v1.5, uygulanmış Station Status işlenmiş katmanını belgeler (14. bölüm). 4. bölüme `collected_at` ve `collected_date` alanları ile tip kuralları eklendi. `last_reported` için TIMESTAMP aralığı kuralı ve yaşın `source_last_updated` üzerinden hesaplandığı kararı yazıldı (6.2, 8.1, 8.2). Bütün değişiklikler 15. bölümde listelenir.
+Bu sürüm v1.5'in yerine geçer. Kaynaklar, Kafka mesaj modeli, Raw Message Layer ve iki işlenmiş katmanın kuralları değişmedi. v1.6, uygulanmış DuckDB zamansal katmanını belgeler (15. bölüm): `effective_collected_at` görünümleri ve SI–SS ASOF LEFT JOIN. 2. bölümde açık bırakılan ham mesaj seçimi kararı yazıldı. Gün 6 sonuçları (replay ve batch 1) ilgili bölümlere tarihli notlar olarak eklendi; tarihli ilk çalıştırma kayıtları değiştirilmedi. Bütün değişiklikler 16. bölümde listelenir.
 
-Bu belgedeki adresler, sayılar ve tipler gerçek HTTP isteklerine dayanır. Ölçümlerin tarihi yanlarında belirtilir: 22.11.2026 (Gün 1 doğrulama raporları) veya 26.11.2026 (v1.1 kontrolü). 11. bölümdeki Kafka davranışı, `src/kafka/` ve `src/collectors/` kodundan ve 26.11.2026'daki gerçek çalışmalardan doğrulanmıştır. 12. bölüm, `src/processors/raw_messages.py` kodundan ve 26.11.2026'daki çalıştırmalardan doğrulanmıştır. 13. bölüm, `src/processors/station_information.py` kodundan ve 27.11.2026'daki çalıştırmalardan doğrulanmıştır. 14. bölüm, `src/processors/station_status.py` kodundan ve 27.11.2026'daki çalıştırmalardan doğrulanmıştır. Doğrulanamayan konular ayrıca "doğrulanmadı" diye işaretlenmiştir.
+Bu belgedeki adresler, sayılar ve tipler gerçek HTTP isteklerine dayanır. Ölçümlerin tarihi yanlarında belirtilir: 22.11.2026 (Gün 1 doğrulama raporları) veya 26.11.2026 (v1.1 kontrolü). 11. bölümdeki Kafka davranışı, `src/kafka/` ve `src/collectors/` kodundan ve 26.11.2026'daki gerçek çalışmalardan doğrulanmıştır. 12. bölüm, `src/processors/raw_messages.py` kodundan ve 26.11.2026'daki çalıştırmalardan doğrulanmıştır. 13. bölüm, `src/processors/station_information.py` kodundan ve 27.11.2026'daki çalıştırmalardan doğrulanmıştır. 14. bölüm, `src/processors/station_status.py` kodundan ve 27.11.2026'daki çalıştırmalardan doğrulanmıştır. 15. bölüm, `src/analytics/temporal_views.py` kodundan ve 28.11.2026'daki doğrulamadan (`src/analytics/verify_temporal_views.py`) doğrulanmıştır. Doğrulanamayan konular ayrıca "doğrulanmadı" diye işaretlenmiştir.
 
 ---
 
@@ -84,10 +84,11 @@ Ortak şema üç kayıt türünden oluşur:
 - Uygun SI görüntüsü bulunamazsa SS kaydı silinmez. SI alanları NULL kalır ve kayıt eşleşmemiş olarak işaretlenir. Eşleştirme çıktısında bunun için `si_matched` (BOOLEAN) alanı kullanılır. Eşleşmemiş kayıtlar veri kalite raporunda sayılır (8.1, 8.4).
 - SI günde bir kez çekildiği için (7. bölüm, kural 2) gün içinde eklenen bir istasyon, bir sonraki SI çekimine kadar eşleşmemiş görünür.
 
-**Eşleştirmede kullanılacak zaman: `effective_collected_at`.** Bu karar kullanıcı tarafından onaylandı (27.11.2026). Henüz **uygulanmadı**; eşleştirme (ASOF JOIN) ile birlikte DuckDB'de uygulanacak.
+**Eşleştirmede kullanılan zaman: `effective_collected_at`.** Bu karar kullanıcı tarafından onaylandı (27.11.2026). DuckDB'de, eşleştirme (ASOF LEFT JOIN) ile birlikte **uygulandı** (15. bölüm, 28.11.2026).
 - Her anlık görüntü için ilk gözlem zamanıdır: `effective_collected_at = MIN(collected_at)`.
-- Gruplama anahtarı `(system_id, source_last_updated)`'dir. Hesaplama, ilgili feed'in Raw Message Layer'ı (12. bölüm) üzerinden yapılır: SI için `raw_messages/station_information`, SS için `raw_messages/station_status`. Hangi ham mesajların hesaba katılacağı eşleştirme aşamasında belirlenecek (örneğin `sha256_valid = true` ve mesaj doğrulamasını geçenler).
-- SI ve SS için aynı şekilde kullanılır. Yukarıdaki kuraldaki `collected_at` karşılaştırması bu zamanla yapılacak.
+- Gruplama anahtarı `(system_id, source_last_updated)`'dir. Hesaplama, ilgili feed'in Raw Message Layer'ı (12. bölüm) üzerinden yapılır: SI için `raw_messages/station_information`, SS için `raw_messages/station_status`.
+- **Hesaba katılan ham mesajlar (kullanıcı kararı, 28.11.2026):** Yalnızca `sha256_valid = true` olan ve `value_sha256` değeri seçilen snapshot'ın içeriğiyle aynı olan mesajlar. Seçilen snapshot'ın içeriği, işlenmiş satırın `collection_id`'si ile Raw Message Layer'dan alınır (13.5). Ayrıntılar: 15.3.
+- SI ve SS için aynı şekilde kullanılır. Yukarıdaki kuraldaki `collected_at` karşılaştırması bu zamanla yapılır (15.4).
 - **İki zaman birbirine karıştırılmaz:**
   - İşlenmiş katmandaki fiziksel `collected_at` kolonu değiştirilmez. Bu kolon, seçilen çekimin (13.5, 14.5) zamanıdır.
   - `effective_collected_at` ayrı, türetilmiş bir zaman referansıdır ve yalnızca DuckDB görünümünde hesaplanır.
@@ -129,7 +130,7 @@ Bu 12 alanın dışındaki alanlar ortak şemaya alınmaz (bkz. 6.2, kural 10).
 | `capacity` | INTEGER | Hayır | `stations[].capacity` | Yoksa veya JSON `null` ise NULL. `0` geldiği gibi saklanır. JSON tamsayısı değilse (`"10"`, `10.0`, `10.5`, `true`) veya INTEGER'a sığmıyorsa kayıt reddedilir; negatifse reddedilir (13.3). |
 | `source_last_updated` | TIMESTAMP (UTC) | Evet | Dosyanın `last_updated` alanı | POSIX saniyeden dönüştürülür. |
 | `collection_id` | STRING | Evet | Collection Metadata | Bu kaydı üreten çekim. Aynı anlık görüntü birden fazla çekimde geldiyse seçilen çekim (13.5). |
-| `collected_at` | TIMESTAMP (UTC) | Evet | Collection Metadata (`collected_at` header'ı) | Seçilen çekimin zamanı, mikrosaniye. SI–SS eşleştirmesinde kullanılır (2. bölüm). |
+| `collected_at` | TIMESTAMP (UTC) | Evet | Collection Metadata (`collected_at` header'ı) | Seçilen çekimin zamanı, mikrosaniye. SI–SS eşleştirmesinde bundan türetilen `effective_collected_at` kullanılır (2. bölüm, 15). |
 | `collected_date` | DATE | Evet | Hesaplanır | `collected_at` değerinin UTC tarihi. Parquet bölüm kolonu (13.6). |
 
 Uygulama, doğrulama, mükerrer kayıt ve dosya kuralları: 13. bölüm.
@@ -159,7 +160,7 @@ Satırlar işlenmiş katmandaki kolon sırasıyla verilmiştir (14.2).
 | `last_reported_age_sec` | BIGINT | Evet | Hesaplanır | `source_last_updated − last_reported_raw`, saniye cinsinden. `collected_at` ve sistem saati kullanılmaz (8.2). |
 | `last_reported_quality` | STRING | Evet | Hesaplanır | `OK`, `STALE` veya `ANOMALOUS` (bkz. 8.2) |
 | `source_last_updated` | TIMESTAMP (UTC) | Evet | Dosyanın `last_updated` alanı | POSIX saniyeden dönüştürülür. |
-| `collected_at` | TIMESTAMP (UTC) | Evet | Collection Metadata (`collected_at` header'ı) | Seçilen çekimin zamanı, mikrosaniye. Zaman serisinin ekseni ve SI–SS eşleştirmesi (2. bölüm). |
+| `collected_at` | TIMESTAMP (UTC) | Evet | Collection Metadata (`collected_at` header'ı) | Seçilen çekimin zamanı, mikrosaniye. Zaman serisinin ekseni. SI–SS eşleştirmesinde bundan türetilen `effective_collected_at` kullanılır (2. bölüm, 15). |
 | `collected_date` | DATE | Evet | Hesaplanır | `collected_at` değerinin UTC tarihi. Parquet bölüm kolonu (14.6). |
 
 Uygulama, doğrulama, mükerrer kayıt ve dosya kuralları: 14. bölüm.
@@ -210,7 +211,7 @@ Her HTTP çekimi için bir kayıt yazılır. Başarısız çekimler de bu kayda 
 6. **Sayısal tipler:** `lat` ve `lon` JSON'da tamsayı gelebilir; bu değerler DOUBLE'a çevrilir. 26.11.2026'da Citi Bike ve Bicing'deki bütün değerler ondalıklıydı; kural genel olarak geçerlidir. Sayaç alanları INTEGER'dır. POSIX zaman damgaları BIGINT olarak okunur.
 7. **`station_id` her zaman STRING'dir.** UUID biçiminde (Citi Bike) ya da sayısal görünümlü (docomo, Bicing) olması fark etmez; sayıya çevrilmez. Kaynakta JSON metni olmayan bir `station_id` (ör. `1131` sayısı) metne de çevrilmez; kayıt reddedilir (kullanıcı kararı, 27.11.2026).
 8. **`last_reported` NULL yapılmaz.** Ham değer, dönüştürülmüş zaman, yaş ve kalite bayrağı birlikte saklanır (4. ve 8. bölümler). Tek istisna, TIMESTAMP'e dönüştürülemeyen değerdir. Spark TIMESTAMP aralığının (0001-01-01..9999-12-31, yani −62135596800..253402300799 sn) dışındaki bir değer, örneğin milisaniye (≈1,8e12) veya mikrosaniye (≈1,8e15) biriminde gelen bir sayı, saniyeye çevrilmez; kayıt `last_reported_out_of_range` nedeniyle reddedilir (kullanıcı kararı, 27.11.2026). Aralık içindeki anormal değerler (negatif, 2000 öncesi, gelecek) reddedilmez; `ANOMALOUS` olarak korunur (8.2).
-9. **Tutarlılık ihlali kaydı reddettirmez.** Örneğin `num_bikes_available + num_docks_available > capacity` olan satırlar korunur ve yalnızca kalite raporunda işaretlenir.
+9. **Tutarlılık ihlali kaydı reddettirmez.** Örneğin `num_bikes_available + num_docks_available > capacity` olan satırlar korunur ve yalnızca kalite raporunda işaretlenir. Eşleştirme çıktısındaki işaret: `capacity_exceeded` (15.7).
 10. **Ek alanlar ortak şemaya alınmaz.** 26.11.2026 yanıtlarında görülen ek alanlar:
     - Citi Bike SI: `short_name`, `region_id`, `rental_uris`, `is_charging`
     - Citi Bike SS: `num_bikes_disabled`, `num_docks_disabled`, `vehicle_types_available`, `num_ebikes_available`, `num_scooters_available`, `num_scooters_unavailable`
@@ -226,7 +227,7 @@ Her HTTP çekimi için bir kayıt yazılır. Başarısız çekimler de bu kayda 
 
 | Zaman | Anlamı | Kaynağı | Kullanım |
 | --- | --- | --- | --- |
-| `collected_at` | Toplayıcının yanıtı aldığı an | Toplayıcının saati (UTC) | Zaman serisinin ana ekseni; gecikme hesabı; SI–SS eşleştirmesi (2. bölüm) |
+| `collected_at` | Toplayıcının yanıtı aldığı an | Toplayıcının saati (UTC) | Zaman serisinin ana ekseni; gecikme hesabı; SI–SS eşleştirmesi (2. bölüm; bundan türetilen `effective_collected_at` ile, 15) |
 | `source_last_updated` | Yayıncının dosyayı ürettiği an | Dosyanın `last_updated` alanı | Aynı anlık görüntünün tekrar gelip gelmediğini anlamak |
 | `last_reported` | İstasyonun operatöre son bildirimi | `stations[].last_reported` | İstasyon bazında bayatlık. Yalnızca güvenilir kaynaklarda kullanılır (docomo hariç). |
 
@@ -258,8 +259,8 @@ Bu üç zaman birbirinin yerine kullanılmaz.
 | Geçersiz boolean değeri | Kayıt reddedilir. |
 | `last_reported` TIMESTAMP aralığının dışında (6.2, kural 8) | Kayıt reddedilir. |
 | `gbfs_version` ≠ `2.3` | Uyarı üretilir. Kayıtlar yazılır, çekim raporda işaretlenir. |
-| `bikes + docks > capacity` | Kayıt korunur, raporda işaretlenir. |
-| SS'de olup SI'da karşılığı olmayan istasyon (veya tersi) | Satır silinmez, raporda işaretlenir. SS kaydı için `si_matched = false` (2. bölüm). |
+| `bikes + docks > capacity` | Kayıt korunur, raporda işaretlenir. Eşleştirme çıktısında `capacity_exceeded = true` (15.7). |
+| SS'de olup SI'da karşılığı olmayan istasyon (veya tersi) | Satır silinmez, raporda işaretlenir. SS kaydı için `si_matched = false` (2. bölüm, 15.6). |
 | İstasyon sayısı | Her zaman `stations` dizisinden hesaplanır. Kaynağın kendi toplam alanları kullanılmaz (örnek: Bicing `_station_count`, 10.2). |
 
 ### 8.2 `last_reported` kalite bayrağı
@@ -315,6 +316,8 @@ Kalite raporu, her sistem ve her çekim dönemi için şunları gösterir:
 5. SI ile SS arasındaki istasyon kümesi farkları ve `si_matched = false` olan SS kayıtlarının sayısı.
 6. `gbfs_version` uyarıları.
 7. Bilinen istisnalar listesi ve her istisnanın güncel değerleri (8.3).
+
+**Durum (28.11.2026):** Kalite raporu **henüz uygulanmadı**. 4. ve 5. maddelerin satır düzeyindeki verisi `station_status_si_asof` görünümünde (`capacity_exceeded`, `si_matched`) hazırdır (15. bölüm); bunları sayan kalıcı bir rapor yoktur.
 
 ---
 
@@ -549,6 +552,12 @@ Her başarılı çekim bir Kafka mesajıdır. Başarısız çekimler Kafka'ya g�
 - **Değişmeyenler:** `collection_metadata`, `raw_file`, `fetch` ve ham JSON dosyaları değiştirilmedi. Kafka'ya mesaj gönderilmedi. `raw_file: null` olan bir başarısız çekim kaydı kapsam dışında bırakıldı.
 - **Yedek:** Değiştirilen 17 metadata dosyasının işlem öncesi hâli proje klasörünün dışında, `GBFS_Backups\20261126_legacy_kafka_delivery\data\raw\…` altında saklanır.
 
+**Gün 6 notu (27.11.2026 21:32Z, kullanıcı onayıyla):** Yukarıdaki 11 `pending` kayıt, replay öncesi salt okunur doğrulamadan sonra tek bir `python -m src.kafka.replay` çalıştırmasıyla gönderildi. Doğrulamada Kafka'da hiçbirinin `collection_id`'si yoktu ve ham dosyaların SHA-256'sı 11/11 eşleşti.
+- **Sonuç:** 11/11 `delivered`, başarısız 0, bütünlük hatası 0. Yeni offset'ler: `gbfs.station_information.raw` 12–16 (5 mesaj), `gbfs.station_status.raw` 12–17 (6 mesaj). Sonrasında iki topic'te 35 mesaj var; her `collection_id` tam olarak bir kez geçiyor.
+- **Metadata:** Yalnızca `kafka_delivery` değişti: `attempts` 1 artı, `last_attempt_at` ve `delivered_at` gerçek değerlerle doldu. `backfill` nesnesi olduğu gibi korundu.
+- **Yedek:** 11 metadata dosyasının replay öncesi hâli `GBFS_Backups\20261128_pre_replay\data\raw\…` altında saklanır.
+- Replay mesajları `CreateTime` olarak özgün `collected_at` değerini (26.11.2026 19:15–19:32Z) taşır. Saklama süresi bu zamandan sayılır (11.5).
+
 ### 11.5 Veri saklama
 
 | Veri | Yer | Saklama | Sıkıştırma |
@@ -558,6 +567,7 @@ Her başarılı çekim bir Kafka mesajıdır. Başarısız çekimler Kafka'ya g�
 | Raw Message Layer (Parquet) | `data/processed/raw_messages/{feed_name}/` (12. bölüm) | Otomatik silme yok. Checkpoint'iyle birlikte korunur (12.7). Git deposuna eklenmez. | ZSTD |
 | Station Information işlenmiş katmanı (Parquet) | `data/processed/station_information/` (13. bölüm) | Otomatik silme yok. Checkpoint'iyle birlikte korunur (13.6). Git deposuna eklenmez. | ZSTD |
 | Station Status işlenmiş katmanı (Parquet) | `data/processed/station_status/` (14. bölüm) | Otomatik silme yok. Checkpoint'iyle birlikte korunur (14.6). Git deposuna eklenmez. | ZSTD |
+| DuckDB zamansal görünümleri | Bellekte, bağlantı başına (15. bölüm) | Veri saklamaz. Görünümler her bağlantıda Parquet katmanları üzerinde yeniden tanımlanır; `.duckdb` dosyası oluşturulmaz (`data/warehouse/` boş). | — |
 | Loglar | `logs/collector.log`, `logs/replay.log` | Döndürme yok | Yok |
 
 Kafka 7 günden sonra mesajları sildiği için kalıcı kaynak `data/raw` klasörüdür. Spark'ın Kafka'dan okuyup Raw Message Layer'a yazdığı mesajlar, Kafka'dan silindikten sonra da orada kalır. Replay yalnızca `pending` ve `failed` kayıtları gönderir. Kafka'dan saklama süresi dolduğu için silinmiş `delivered` bir kaydı yeniden göndermek için bir mekanizma yoktur. Ham verinin diskte saklanma süresi ve sıkıştırılması açık konudur.
@@ -853,6 +863,23 @@ JSON gövdesi Spark'ın VARIANT tipiyle (`try_parse_json`) okunur. VARIANT, JSON
   - İşlenen 2 docomo snapshot'ında 1.936 istasyon vardı. Aynı saatlerdeki, henüz Kafka'ya gönderilmemiş (`pending`) 2 docomo çekiminde 1.935.
   - docomo'nun `capacity` değeri snapshot'lar arasında da sık değişiyor: 19:30:14Z ile 19:43:41Z snapshot'ları arasında 112 istasyonda farklı. `capacity = 0` olan istasyon sayısı birinci snapshot'ta 49, ikincisinde 47.
 
+**Gün 6 notu: ikinci çalıştırma, batch 1 (27.11.2026 ~21:45Z).** Replay edilen 5 SI mesajı (11.4) Raw Message Layer'a aktarıldıktan sonra işlendi. Yukarıdaki batch 0 kaydı değişmedi.
+
+| | Citi Bike | docomo | Bicing | Toplam |
+| --- | --- | --- | --- | --- |
+| Ham SI mesajı (batch 1) | 1 | 2 | 2 | 5 |
+| Yeni snapshot | 1 | 2 | 2 | 5 |
+| Mükerrer mesaj | 0 | 0 | 0 | 0 |
+| Yazılan satır (batch 1) | 2.519 | 3.870 | 1.086 | 7.475 |
+| Reddedilen istasyon | 0 | 0 | 0 | 0 |
+| **Toplam snapshot (batch 0 + 1)** | 3 | 4 | 6 | **13** |
+| **Toplam satır (batch 0 + 1)** | 7.557 | 7.742 | 3.258 | **18.557** |
+| Toplam `capacity = 0` satır | 75 | 193 | 12 | 280 |
+
+- **Dosya:** `collected_date=2026-11-26/batch-000001.zstd.parquet`, 229.187 bayt. Checkpoint `checkpoint/station_information/` batch 1'de.
+- **Doğrulama:** `verify_station_information.py` 21/21 (17 ham mesaj, 13 anahtar, 4 mükerrer mesaj).
+- **docomo:** Yeni 2 snapshot'ta (19:16:36Z, 19:31:34Z) 1.935 istasyon var. Toplam tekil `(system_id, station_id)`: Citi Bike 2.519, docomo 1.936, Bicing 543.
+
 ### 13.10 Açık konular
 
 1. Aynı anahtar ve farklı içerik için saklama veya karantina mekanizması. Şu an query durur ve elle karar beklenir (13.5).
@@ -860,8 +887,8 @@ JSON gövdesi Spark'ın VARIANT tipiyle (`try_parse_json`) okunur. VARIANT, JSON
 3. Daha önce yazılmış bir anahtarın sonradan gelen, daha erken `collected_at`'li kopyası yazılı snapshot'ın `collection_id`'sini ve `collected_at`'ini değiştirmez (13.5). Etkisi:
    - Bu aralığa düşen SS kayıtları önceki SI snapshot'ıyla eşleşir; önceki snapshot yoksa `si_matched = false` olur. Aralık: [en erken `collected_at`, korunan `collected_at`).
    - Aralık en fazla aynı `last_updated`'i taşıyan iki çekim arasındaki süre kadardır. SI aralığı 86400 sn olduğu için bu süre 24 saat veya daha uzun olabilir.
-   - 27.11.2026'daki 5 `pending` SI kaydının hiçbiri işlenmiş bir anahtarla aynı `last_updated`'i taşımaz. Replay edildiklerinde yeni snapshot olurlar; bu durum oluşmaz.
-   - **Karar (27.11.2026):** DuckDB'de Raw Message Layer'dan hesaplanan `effective_collected_at` kullanılacak (2. bölüm). Fiziksel `collected_at` değiştirilmez. Çalıştırma sırası: Collector → onaylı replay → Raw Message Layer → işlenmiş katmanlar. Henüz uygulanmadı.
+   - 27.11.2026'daki 5 `pending` SI kaydının hiçbiri işlenmiş bir anahtarla aynı `last_updated`'i taşımaz. Replay edildiklerinde yeni snapshot olurlar; bu durum oluşmaz. **Gün 6'da doğrulandı:** replay sonrası 5'i de yeni snapshot oldu (13.9, batch 1).
+   - **Karar (27.11.2026):** DuckDB'de Raw Message Layer'dan hesaplanan `effective_collected_at` kullanılır (2. bölüm). Fiziksel `collected_at` değiştirilmez. Çalıştırma sırası: Collector → onaylı replay → Raw Message Layer → işlenmiş katmanlar. **Uygulandı** (15. bölüm, 28.11.2026). 28.11.2026 verisinde bu durum hiçbir snapshot'ta görülmedi (15.9).
 4. Bütün istasyonları reddedilmiş bir snapshot işlenmiş katmanda satır bırakmaz. Bu yüzden aynı anahtarla sonradan gelen farklı içerik, işleme sırasında tutarsızlık olarak yakalanamaz. `verify_station_information.py`'nin ham katman kontrolü bu durumu yakalar.
 5. Station Status işlenmiş katmanı 14. bölümde uygulandı (v1.5).
 6. `SnapshotConflictError` sonrasında Station Information katmanı, sorun çözülene kadar ilerlemez:
@@ -967,7 +994,7 @@ Kalite bayrağı 8.2'deki gibidir.
 
   Sonuç girdi sırasından bağımsızdır. Önceki bir batch'te yazılmış anahtarın kopyası yazılmaz.
 - **Farklı içerik:** `SnapshotConflictError` verilir; query durur, batch yazılmaz, checkpoint ilerlemez. Karantina yoktur.
-- **Geç gelen eski kopya:** Daha önce yazılmış anahtarın sonradan gelen, daha erken `collected_at`'li kopyası yazılı satırı değiştirmez. Station Status'ta bunun anlamı şudur: o anlık görüntünün zaman eksenindeki yeri (`collected_at`) gerçek ilk görülme anından geç olur. ASOF eşleştirmesinde SS kaydı daha geç bir SI snapshot'ıyla eşleşebilir. Durum 13.10/3'teki SI durumunun simetriğidir. Karar (27.11.2026): eşleştirmede DuckDB'de hesaplanan `effective_collected_at` kullanılacak (2. bölüm); fiziksel `collected_at` değiştirilmez. Henüz uygulanmadı.
+- **Geç gelen eski kopya:** Daha önce yazılmış anahtarın sonradan gelen, daha erken `collected_at`'li kopyası yazılı satırı değiştirmez. Station Status'ta bunun anlamı şudur: o anlık görüntünün zaman eksenindeki yeri (`collected_at`) gerçek ilk görülme anından geç olur. ASOF eşleştirmesinde SS kaydı daha geç bir SI snapshot'ıyla eşleşebilir. Durum 13.10/3'teki SI durumunun simetriğidir. Karar (27.11.2026): eşleştirmede DuckDB'de hesaplanan `effective_collected_at` kullanılır (2. bölüm); fiziksel `collected_at` değiştirilmez. **Uygulandı** (15. bölüm, 28.11.2026).
 
 ### 14.6 Dizinler ve dosyalar
 
@@ -1023,17 +1050,192 @@ Kalıcı bir ret veya kalite tablosu yoktur (13.10/2).
 - **docomo:** Bütün satırlarda yaş 0 (7. bölüm, kural 4).
 - **Çekim gecikmesi:** `collected_at − source_last_updated` farkı Citi Bike'ta 90–127 sn, docomo'da 38–74 sn, Bicing'de 10–14 sn. 7. bölüm kural 3'teki değerler aynı günün daha önceki ölçümüdür. Yaş `source_last_updated` üzerinden hesaplandığı için bu fark yaşı etkilemez.
 
+**Gün 6 notu: ikinci çalıştırma, batch 1 (27.11.2026 ~21:46Z).** Replay edilen 6 SS mesajı (11.4) Raw Message Layer'a aktarıldıktan sonra işlendi. Yukarıdaki batch 0 kaydı değişmedi.
+
+| | Citi Bike | docomo | Bicing | Toplam |
+| --- | --- | --- | --- | --- |
+| Ham SS mesajı (batch 1) | 2 | 2 | 2 | 6 |
+| Yeni snapshot | 2 | 2 | 2 | 6 |
+| Mükerrer mesaj | 0 | 0 | 0 | 0 |
+| Yazılan satır (batch 1) | 5.038 | 3.870 | 1.086 | 9.994 |
+| Reddedilen istasyon | 0 | 0 | 0 | 0 |
+| `OK` / `STALE` / `ANOMALOUS` (batch 1) | 4.936 / 26 / 76 | 3.870 / 0 / 0 | 1.078 / 8 / 0 | 9.884 / 34 / 76 |
+| **Toplam snapshot (batch 0 + 1)** | 4 | 4 | 6 | **14** |
+| **Toplam satır (batch 0 + 1)** | 10.076 | 7.742 | 3.258 | **21.076** |
+| **Toplam `OK` / `STALE` / `ANOMALOUS`** | 9.873 / 51 / 152 | 7.742 / 0 / 0 | 3.234 / 24 / 0 | **20.849 / 75 / 152** |
+
+- **Dosya:** `collected_date=2026-11-26/batch-000001.zstd.parquet`, 104.705 bayt. Checkpoint `checkpoint/station_status/` batch 1'de.
+- **Doğrulama:** `verify_station_status.py` 27/27 (18 ham mesaj, 14 anahtar, 4 mükerrer mesaj).
+- **Citi Bike:** Replay edilen 2 snapshot'ta da (19:15:46Z, 19:30:47Z) aynı 38 istasyon `last_reported_raw = 86400` ile `ANOMALOUS`. Kayıtlar reddedilmedi (6.2, kural 8). 4 Citi Bike snapshot'ının hepsinde aynı 38 istasyon.
+
 ### 14.10 Açık konular
 
 1. 13.10'daki 1, 2, 6 ve 7 numaralı konular bu katman için de geçerlidir: karantina, kalıcı ret ve kalite tablosu, çakışma sonrası duraklama (bildirim ve runbook yok), Kafka saklama süresi dolmuş mesajların kurtarılması.
-2. Geç gelen eski kopyanın `collected_at` etkisi (14.5): karar verildi, `effective_collected_at` kullanılacak (2. bölüm). SI–SS ASOF JOIN ile birlikte uygulanacak; henüz uygulanmadı.
-3. SI–SS ASOF JOIN, `si_matched` alanı (2. bölüm) ve `bikes + docks > capacity` kontrolü (6.2, kural 9) eşleştirme aşamasına bırakıldı; henüz uygulanmadı.
+2. Geç gelen eski kopyanın `collected_at` etkisi (14.5): karar verildi, `effective_collected_at` kullanılır (2. bölüm). SI–SS ASOF JOIN ile birlikte **uygulandı** (15. bölüm, 28.11.2026).
+3. SI–SS ASOF JOIN, `si_matched` alanı (2. bölüm) ve `bikes + docks > capacity` işareti (6.2, kural 9) **uygulandı** (15.4, 15.6, 15.7; 28.11.2026). Bunları sayan kalıcı kalite raporu henüz yok (8.4, 13.10/2).
 4. Aynı snapshot'ta aynı `station_id`'nin iki kez geçmesi kontrol edilmez. 27.11.2026 verisinde görülmedi.
 5. `is_installed`, `is_renting` ve `is_returning` alanlarının birlikte analizi yapılmaz. Örneğin `is_installed = false` iken `is_renting = true` olan kayıt kontrol edilmez. Bu analiz veri kalitesi aşamasına bırakıldı. docomo'da üç alan da bütün kayıtlarda `true` (10.2).
 
 ---
 
-## 15. Değişiklik geçmişi
+## 15. DuckDB zamansal katmanı
+
+### 15.1 Amaç ve kapsam
+
+Bu katman, 2. bölümdeki SI–SS eşleştirme kuralını uygular:
+- Her işlenmiş snapshot için `effective_collected_at` hesaplanır.
+- Station Status satırları Station Information görüntüleriyle zamansal olarak eşleştirilir (ASOF LEFT JOIN).
+
+Uygulama `src/analytics/temporal_views.py` dosyasındadır.
+
+- **Yalnızca görünüm:** DuckDB görünümleri (VIEW) işlenmiş Parquet katmanlarının üzerinde tanımlanır. Tablo, kalıcı `.duckdb` dosyası veya yeni Parquet dosyası oluşturulmaz. Görünümler her bağlantıda `create_temporal_views(con)` ile yeniden tanımlanır (kullanıcı kararı, 28.11.2026).
+- **Parquet dosyaları yalnızca okunur.** Raw Message Layer, işlenmiş katmanlar, Spark checkpoint'leri ve Kafka bu katmandan etkilenmez.
+- **Zaman dilimi:** Bağlantıda `SET TimeZone = 'UTC'` ayarlanır. Zaman damgaları TIMESTAMP WITH TIME ZONE'dur.
+- **Veri yolu:** Varsayılan olarak `config/settings.yaml` → `paths.processed` (`data/processed`). Fonksiyona başka bir yol da verilebilir.
+
+### 15.2 Görünümler
+
+| Görünüm | Kaynak | Satır (28.11.2026) | İçerik |
+| --- | --- | --- | --- |
+| `raw_messages_station_information` | `data/processed/raw_messages/station_information/**/*.parquet` | 17 | Raw Message Layer (12.9) |
+| `raw_messages_station_status` | `data/processed/raw_messages/station_status/**/*.parquet` | 18 | Raw Message Layer (12.9) |
+| `station_information` | `data/processed/station_information/**/*.parquet` | 18.557 | İşlenmiş katman (13.8) |
+| `station_status` | `data/processed/station_status/**/*.parquet` | 21.076 | İşlenmiş katman (14.8) |
+| `station_information_effective` | `station_information` + `raw_messages_station_information` | 18.557 | SI kolonları + `effective_collected_at` |
+| `station_status_effective` | `station_status` + `raw_messages_station_status` | 21.076 | SS kolonları + `effective_collected_at` |
+| `station_status_si_asof` | İki `*_effective` görünümü | 21.076 | SS kolonları + `effective_collected_at` + eşleşen SI görüntüsü (15.5) |
+
+İlk dört görünüm `read_parquet(..., hive_partitioning = true)` ile okur. `.crc` ve `_spark_metadata` dosyaları taramaya girmez (12.9).
+
+### 15.3 `effective_collected_at`
+
+SI ve SS görünümleri aynı SQL şablonundan üretilir. Testler iki SQL'in özdeş olduğunu doğrular.
+
+1. **Seçilen snapshot'ın içeriği:** İşlenmiş katmandaki her `(system_id, source_last_updated)` için, satırın `collection_id`'sine ait ve `sha256_valid = true` olan ham mesajın `value_sha256` değeri alınır (13.5). Replay nedeniyle aynı `collection_id` birden fazla ham satırda bulunabilir (12.8); değer tekilleştirilir.
+2. **Hesaba katılan ham mesajlar (kullanıcı kararı, 28.11.2026):** Aynı `system_id` ve `source_last_updated` değerine sahip, `sha256_valid = true` olan ve `value_sha256` değeri 1. adımdaki içerikle aynı olan bütün ham mesajlar. SHA-256'sı geçersiz veya içeriği farklı kopyalar sayılmaz.
+3. **Değer:** Bu mesajların `MIN(collected_at)` değeri. Snapshot'ın bütün istasyon satırları aynı değeri alır.
+4. **Satırlar:** `{feed}_effective`, işlenmiş katmandaki satırları kolonlarıyla birlikte değiştirmeden taşır ve sona `effective_collected_at` kolonunu ekler. Fiziksel `collected_at` değişmez. Mükerrer ham kopyalar satır sayısını çoğaltmaz.
+5. **Eşleşen ham mesaj yoksa** (işlenmiş satırın `collection_id`'si ham katmanda bulunmazsa) satır korunur ve `effective_collected_at` NULL olur. Böyle bir SS satırı eşleşmez; böyle bir SI satırı hiçbir SS satırıyla eşleşmez. İşlenmiş satırlar Raw Message Layer'dan üretildiği için bu durum normal akışta oluşmaz. 28.11.2026 verisinde yok (NULL 0).
+6. **Yarıda kalmış Spark dosyaları:** DuckDB taraması, Spark günlüğüne girmemiş yarım batch dosyalarını görebilir (12.9). Bu dosyalar aynı Kafka mesajlarını taşıdığı için MIN değerini değiştirmez.
+
+### 15.4 ASOF LEFT JOIN eşleştirmesi
+
+```sql
+FROM station_status_effective AS ss
+ASOF LEFT JOIN station_information_effective AS si
+  ON  ss.system_id  = si.system_id
+  AND ss.station_id = si.station_id
+  AND ss.effective_collected_at >= si.effective_collected_at
+```
+
+- **Eşleşme düzeyi (kullanıcı kararı, 28.11.2026):** İstasyon bazında. Her SS satırı, aynı `(system_id, station_id)` için `effective_collected_at` değeri SS satırınınkinden küçük veya ona eşit olan en büyük SI satırıyla eşleşir.
+- **Eşit zaman eşleşir.** Gelecekteki bir SI görüntüsü hiçbir zaman eşleşmez.
+- **Karşılaştırılan zaman toplama zamanıdır** (`effective_collected_at`, 2. bölüm). `source_last_updated` ve `last_reported` eşleştirmede kullanılmaz (7. bölüm). Bu yüzden eşleşen SI'nin `source_last_updated` değeri SS'ninkinden büyük olabilir. 28.11.2026 verisinde Bicing'in 2 SS snapshot'ı (1.086 satır) bu durumda: örneğin SS `last_updated` 19:31:06Z, eşleşen SI 19:31:11Z. Toplama sırası ise SI önce: 19:31:19.551Z ≤ 19:31:19.677Z.
+- **En güncel SI snapshot'ında olmayan istasyon:** Daha eski bir SI snapshot'ındaki kaydıyla eşleşir. Kullanılan görüntü `si_source_last_updated` ve `si_collection_id` kolonlarında görünür. 28.11.2026 verisinde bu durum 0 satırda görüldü.
+- **Belirsizlik yoktur:** SI'de `(system_id, station_id, effective_collected_at)` benzersizdir (15.9).
+
+### 15.5 `station_status_si_asof` şeması
+
+İlk 16 kolon `station_status_effective` ile aynıdır: 14.2'deki 15 kolon ve `effective_collected_at`. SS satırları değiştirilmeden, silinmeden ve çoğaltılmadan taşınır. Sonraki kolonlar:
+
+| Kolon | DuckDB tipi | Kaynak |
+| --- | --- | --- |
+| `si_collection_id` | VARCHAR | Eşleşen SI satırının `collection_id`'si |
+| `si_source_last_updated` | TIMESTAMP WITH TIME ZONE | Eşleşen SI snapshot'ının `source_last_updated` değeri |
+| `si_effective_collected_at` | TIMESTAMP WITH TIME ZONE | Eşleşen SI satırının `effective_collected_at` değeri |
+| `name` | VARCHAR | SI |
+| `lat` | DOUBLE | SI |
+| `lon` | DOUBLE | SI |
+| `capacity` | INTEGER | SI |
+| `si_matched` | BOOLEAN | 15.6 |
+| `capacity_exceeded` | BOOLEAN | 15.7 |
+
+### 15.6 `si_matched`
+
+- `si_matched = true`: uygun bir SI satırı bulundu.
+- `si_matched = false`: bulunamadı. SS satırı silinmez. Bu durumda 15.5'teki SI kolonları ve `capacity_exceeded` NULL olur (2. bölüm, 8.1).
+- Tanım: `si_matched = (si.station_id IS NOT NULL)`. Değer hiçbir zaman NULL değildir.
+
+### 15.7 `capacity_exceeded`
+
+6.2 kural 9 ve 8.1'deki tutarlılık kontrolünün satır düzeyindeki işaretidir.
+
+| Durum | `capacity_exceeded` |
+| --- | --- |
+| `si_matched = true`, `capacity` ve `num_docks_available` dolu, `num_bikes_available + num_docks_available > capacity` | `true` |
+| Aynı koşullarda toplam ≤ `capacity` | `false` |
+| `si_matched = false`, `capacity` NULL veya `num_docks_available` NULL | NULL (değerlendirilemez) |
+
+- Karşılaştırma kesindir: toplam `capacity`'ye eşitse `false` olur.
+- `capacity = 0` bir değerdir (6.2, kural 4) ve normal şekilde değerlendirilir.
+- Toplama BIGINT ile yapılır.
+- Satır reddedilmez, silinmez; değerler düzeltilmez.
+
+### 15.8 Kullanım
+
+Proje kökünde, `.venv` etkin:
+
+```python
+import duckdb
+from src.analytics.temporal_views import create_temporal_views
+
+con = duckdb.connect()            # bellekte
+create_temporal_views(con)        # data/processed (paths.processed)
+con.sql("SELECT * FROM station_status_si_asof LIMIT 5")
+```
+
+| Komut | İş |
+| --- | --- |
+| `python -m src.analytics.temporal_views` | Görünümleri bellekte kurar ve her görünümün satır sayısını yazdırır |
+| `python -m src.analytics.verify_temporal_views [--stage station_information\|station_status\|asof\|all]` | Salt okunur bağımsız doğrulama. Çıkış kodu 0 = bütün kontroller geçti |
+
+`create_temporal_views(con, processed_dir=None, feeds=("station_information", "station_status"), include_asof=True)` imzası, tek feed'in görünümlerinin ayrı ayrı kurulmasına da izin verir.
+
+**Bağımsız doğrulama** (`verify_temporal_views.py`) beklenen değerleri görünüm SQL'inden ayrı yazılmış sorgularla hesaplar:
+- `effective_collected_at` için ilişkili bir alt sorgu kullanılır.
+- ASOF eşleşmesi, ASOF kullanmadan `MAX(...)` ile yeniden hesaplanır.
+
+Doğrulama, `station_information` ve `station_status` aşamalarında 9'ar, `asof` aşamasında 11 kontrol içerir.
+
+### 15.9 Gözlenen sonuçlar (28.11.2026)
+
+Girdi, 13.9 ve 14.9'daki batch 0 + batch 1 verisidir.
+
+| Kontrol | Station Information | Station Status |
+| --- | --- | --- |
+| `*_effective` satır = işlenmiş katman | 18.557 = 18.557 | 21.076 = 21.076 |
+| Snapshot | 13 | 14 |
+| Hesaba katılan / dışlanan ham kopya | 17 / 0 | 18 / 0 |
+| `effective_collected_at` < / = / > fiziksel `collected_at` | 0 / 18.557 / 0 | 0 / 21.076 / 0 |
+| Bağımsız hesapla uyuşmayan snapshot | 0 | 0 |
+
+- **`effective_collected_at` her satırda fiziksel `collected_at`'e eşittir.** Mükerrer mesajların (SI ve SS'de 4'er) hepsi, seçilen çekimden sonra toplanmış. Geç gelen erken kopya (13.10/3, 14.5) bu veride yok. Bu durumdaki davranış yalnızca sentetik testlerle doğrulandı (`tests/test_temporal_views.py`).
+- **`station_status_si_asof`:**
+  - 21.076 satır, SS ile birebir aynı.
+  - **Eşleşen 21.076, eşleşmeyen 0** (Bicing 3.258, Citi Bike 10.076, docomo 7.742).
+  - Gelecekteki SI ile eşleşme 0. Eşleşen SI'nin `system_id`, `station_id` ve değerleri birebir doğru.
+  - Bağımsız MAX hesabıyla uyuşmayan 0. En güncel SI snapshot'ı dışından eşleşme 0.
+  - Kullanılan SI snapshot sayısı: Bicing 6, Citi Bike 3, docomo 4.
+- **SS ile eşleşen SI arasındaki süre** (`effective_collected_at` farkı): Bicing 0,13–0,14 sn, docomo 0,37–0,44 sn, Citi Bike 0,23–63,9 sn. Citi Bike'ın 63,9 saniyelik değeri, SI çekimi başarısız olan 19:32 turundan geliyor; o turun SS'si, 19:31:16Z'de toplanan SI snapshot'ıyla (`last_updated` 19:29:44Z) eşleşti.
+- **`capacity_exceeded`:**
+  - `true` 2: ikisi de Citi Bike; 20 + 8 > 27 (SS 19:29:46Z) ve 15 + 11 > 25 (SS 19:15:46Z).
+  - `false` 21.074, NULL 0.
+  - Eşleşen `capacity = 0` satırı: Bicing 12, Citi Bike 100, docomo 193. Hiçbirinde aşım yok.
+- **Doğrulama:** `verify_temporal_views.py` 29/29 (9 + 9 + 11). Sentetik testler 24/24. Bütün test takımı 323 geçti, 1 atlandı (entegrasyon).
+- **Yan etki yok:** Doğrulama öncesi ve sonrası `data/`, `checkpoint/` ve `logs/` altındaki 149 dosyanın SHA-256'sı aynı. Kafka offset'leri değişmedi (17 / 18). `.duckdb` dosyası oluşmadı.
+
+### 15.10 Açık konular
+
+1. **Boş katman:** Bir feed'in Parquet dizininde hiç dosya yoksa `read_parquet` görünümü oluşturulamaz (`IO Error: No files found`). Temiz bir kurulumda ilk işlemeden önce `create_temporal_views` hata verir. Ele alınmadı.
+2. **Kalıcı veritabanı yok:** Dashboard veya başka bir tüketici görünümleri her bağlantıda yeniden kurmalıdır. Kalıcı `data/warehouse/*.duckdb` dosyası sonraki bir aşamada değerlendirilebilir.
+3. **Kalite raporu:** `si_matched = false` ve `capacity_exceeded = true` sayılarını raporlayan kalıcı bir çıktı yoktur (8.4, 13.10/2).
+4. **Geç gelen erken kopya** gerçek veride henüz gözlenmedi (15.9). Davranış sentetik testlerle güvence altında.
+5. **İstasyon bazında eşleşme** (15.4), en güncel SI snapshot'ından çıkarılmış bir istasyonu eski kaydıyla eşleştirir. Bu satırları ayrıca işaretleyen bir kolon yoktur; `si_source_last_updated` ile tespit edilebilir.
+6. **Performans:** Görünümler her sorguda Parquet dosyalarını yeniden tarar. Veri hacmi büyüdüğünde ölçülmesi gerekir. 28.11.2026'da ölçülmedi.
+
+---
+
+## 16. Değişiklik geçmişi
 
 Tablolardaki bölüm numaraları ilgili sürümdeki numaralardır.
 
@@ -1044,7 +1246,26 @@ Tablolardaki bölüm numaraları ilgili sürümdeki numaralardır.
 | 1.2 | 26.11.2026 | Kafka mesaj modeli, `kafka_delivery` bölümü, teslimat, replay, backfill ve veri saklama belgelendi. Kaynaklar ve ortak şema değişmedi. Arşiv: [GBFS_Nihai_Veri_Sozlesmesi_v1.2.md](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md) |
 | 1.3 | 26.11.2026 | Spark Raw Message Layer (12. bölüm) belgelendi. İşlenmiş katman henüz yok. Kaynaklar, ortak şema ve Kafka mesaj modeli değişmedi. Arşiv: [GBFS_Nihai_Veri_Sozlesmesi_v1.3.md](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md) |
 | 1.4 | 27.11.2026 | Station Information işlenmiş katmanı (13. bölüm) belgelendi. 3. bölüme `collected_at`, `collected_date` ve tip kuralları eklendi. Kaynaklar, Kafka mesaj modeli ve Raw Message Layer değişmedi. Station Status işlenmiş katmanı henüz yok. Arşiv: [GBFS_Nihai_Veri_Sozlesmesi_v1.4.md](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md) |
-| 1.5 | 27.11.2026 | Station Status işlenmiş katmanı (14. bölüm) belgelendi. 4. bölüme `collected_at`, `collected_date` ve tip kuralları eklendi. `last_reported` TIMESTAMP aralığı kuralı ve yaşın referans zamanı yazıldı. Kaynaklar, Kafka mesaj modeli, Raw Message Layer ve Station Information katmanı değişmedi. |
+| 1.5 | 27.11.2026 | Station Status işlenmiş katmanı (14. bölüm) belgelendi. 4. bölüme `collected_at`, `collected_date` ve tip kuralları eklendi. `last_reported` TIMESTAMP aralığı kuralı ve yaşın referans zamanı yazıldı. Kaynaklar, Kafka mesaj modeli, Raw Message Layer ve Station Information katmanı değişmedi. Arşiv: [GBFS_Nihai_Veri_Sozlesmesi_v1.5.md](GBFS_Nihai_Veri_Sozlesmesi_v1.5.md) |
+| 1.6 | 28.11.2026 | DuckDB zamansal katmanı (15. bölüm) belgelendi: `effective_collected_at` görünümleri, SI–SS ASOF LEFT JOIN, `si_matched`, `capacity_exceeded`. 2. bölümde ham mesaj seçimi kararı yazıldı. Gün 6 replay ve batch 1 sonuçları tarihli notlarla eklendi. Kaynaklar, Kafka mesaj modeli, Raw Message Layer ve iki işlenmiş katmanın kuralları değişmedi. |
+
+**v1.5 → v1.6 değişiklikleri:**
+
+| Bölüm | v1.5 | v1.6 |
+| --- | --- | --- |
+| Başlık | Sürüm 1.5; v1.4 ve önceki arşivler; doğrulama kaynakları 14. bölüme kadar | Sürüm 1.6; v1.5 arşivi eklendi; 15. bölümün doğrulama kaynağı; "16. bölümde listelenir" |
+| 2 | `effective_collected_at` "henüz uygulanmadı"; ham mesaj seçimi "eşleştirme aşamasında belirlenecek" | "Uygulandı (15. bölüm)"; ham mesaj seçimi kararı yazıldı: `sha256_valid = true` ve seçilen snapshot ile aynı `value_sha256` (kullanıcı kararı, 28.11.2026) |
+| 3, 4, 7 | `collected_at` "SI–SS eşleştirmesinde kullanılır" | Eşleştirmede `collected_at`'ten türetilen `effective_collected_at` kullanıldığı yazıldı. Kolonun anlamı değişmedi. |
+| 6.2 (kural 9), 8.1 | Kalite raporunda işaretlenir | `capacity_exceeded` (15.7) ve `si_matched` (15.6) referansları eklendi. Kurallar değişmedi. |
+| 8.4 | Rapor içeriği | Raporun henüz uygulanmadığını belirten durum notu eklendi |
+| 11.4 | 11 kayıt `pending` | Gün 6 notu: 11/11 replay ile `delivered`, yeni offset'ler, yedek yeri. Backfill kaydı değişmedi. |
+| 11.5 | Parquet katmanları ve loglar | DuckDB görünümleri satırı eklendi (veri saklamaz, `.duckdb` yok) |
+| 13.9, 14.9 | Batch 0 sonuçları | Gün 6 / batch 1 notları ve toplamlar eklendi. Batch 0 kayıtları değişmedi. |
+| 13.10/3, 14.5, 14.10/2–3 | "Henüz uygulanmadı" | "Uygulandı (15. bölüm)". 13.10/3'e replay sonrası doğrulama, 14.10/3'e kalıcı kalite raporunun henüz olmadığı eklendi. |
+| 15 (yeni) | — | 15.1 amaç ve kapsam; 15.2 görünümler; 15.3 `effective_collected_at`; 15.4 ASOF LEFT JOIN; 15.5 `station_status_si_asof` şeması; 15.6 `si_matched`; 15.7 `capacity_exceeded`; 15.8 kullanım; 15.9 gözlenen sonuçlar; 15.10 açık konular |
+| 16 | Değişiklik geçmişi 15. bölümdeydi | 16. bölüm oldu; v1.6 satırı, v1.5 arşiv bağlantısı ve bu tablo eklendi. Önceki tablolar değişmedi. |
+
+Bölüm 1, 5, 6.1, 8.2, 8.3, 9, 10, 11.1–11.3, 12 ve 13.1–13.8, 14.1–14.4, 14.6–14.8 değişmedi.
 
 **v1.4 → v1.5 değişiklikleri:**
 
