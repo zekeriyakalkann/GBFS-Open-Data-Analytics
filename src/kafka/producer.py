@@ -79,6 +79,7 @@ class RawFeedPublisher:
         self._unavailable_reason: str | None = "ensure_topics() çağrılmadı"
         self._pending: dict[str, str] = {}               # collection_id -> topic
         self._results: dict[str, DeliveryResult] = {}
+        self._closed = False
 
     # ------------------------------------------------------------------ kurulum
 
@@ -94,6 +95,8 @@ class RawFeedPublisher:
 
     def ensure_topics(self) -> None:
         """Eksik topic'leri oluşturur, ardından producer'ı hazırlar. Başarısızlıkta KafkaUnavailableError."""
+        if self._closed:
+            raise KafkaUnavailableError("publisher_closed: close() sonrası yeniden kullanılamaz")
         timeout = self.settings.admin_timeout_sec
         try:
             admin = self._admin_factory(self._base_config())
@@ -186,4 +189,28 @@ class RawFeedPublisher:
                                                 attempted_at=attempted_at)
         self._pending.clear()
         results, self._results = self._results, {}
+        return results
+
+    def close(self) -> dict[str, DeliveryResult]:
+        """Önce flush() (süre sınırlı), sonra producer'ı kapatır; flush sonuçlarını döndürür.
+
+        Kapanıştan sonra publisher kullanılamaz: publish() başarısız sonuç kaydeder, ensure_topics()
+        KafkaUnavailableError fırlatır. İkinci çağrı bir şey yapmaz ve boş sözlük döndürür.
+        Producer.close() (confluent-kafka 2.x) kuyrukta kalanları zaman aşımı olmadan flush eder; bu yüzden
+        önce delivery_timeout_ms'e bağlı flush() çağrılır, close() boş bir kuyrukla çalışır.
+        """
+        if self._closed:
+            return {}
+        try:
+            results = self.flush()
+        finally:
+            self._closed = True
+            self._unavailable_reason = "publisher_closed"
+            producer, self._producer = self._producer, None
+            close = getattr(producer, "close", None)
+            if close is not None:
+                try:
+                    close()
+                except Exception:   # kapanış hatası kapatmayı engellemez
+                    log.exception("Kafka producer kapatılamadı")
         return results

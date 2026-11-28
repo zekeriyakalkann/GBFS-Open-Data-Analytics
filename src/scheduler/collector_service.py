@@ -652,13 +652,7 @@ class CollectorService:
                 thread.join(timeout=1.0)
         for worker in self.workers:
             worker.close()                    # run() zaten kapattı; başlamamış worker'lar için güvenlik
-        if self.replay_publisher is not None:
-            try:
-                leftover = self.replay_publisher.flush()
-                if leftover:
-                    log.warning("Replay publisher kapanışta %d bekleyen sonuç döndürdü", len(leftover))
-            except Exception:
-                log.exception("Replay publisher kapanışta flush edilemedi")
+        close_publisher("replay", self.replay_publisher)
         for day, counters in self.status.pop_days(None):
             log_daily_summary(day, counters, partial=True)
         self.status.set_section("disk", self.disk_guard.snapshot(), write=False)
@@ -672,13 +666,25 @@ class CollectorService:
 # --------------------------------------------------------------------------- üretim bağlantıları
 
 
+def close_publisher(name: str, publisher: Any | None) -> None:
+    """Publisher'ı kapatır: önce flush, sonra producer.close(). Sonucu loglar; hata fırlatmaz."""
+    if publisher is None:
+        return
+    try:
+        leftover = publisher.close()
+    except Exception:
+        log.exception("[%s] Kafka publisher kapatılamadı", name)
+        return
+    if leftover:
+        log.warning("[%s] Kafka producer kapatıldı; kapanışta %d bekleyen teslimat sonucu vardı: %s", name,
+                    len(leftover), ", ".join(f"{cid}={'ok' if r.ok else r.error}" for cid, r in leftover.items()))
+    else:
+        log.info("[%s] Kafka producer flush edildi ve kapatıldı (bekleyen sonuç yok)", name)
+
+
 def _flush_and_close(name: str, publisher: RawFeedPublisher | None, client: GBFSClient) -> None:
     try:
-        if publisher is not None:
-            leftover = publisher.flush()
-            if leftover:
-                log.warning("[%s] Publisher kapanışta %d bekleyen teslimat sonucu döndürdü: %s", name, len(leftover),
-                            ", ".join(f"{cid}={'ok' if r.ok else r.error}" for cid, r in leftover.items()))
+        close_publisher(name, publisher)
     finally:
         client.close()
 

@@ -327,6 +327,10 @@ class StubPublisher:
         self.flushes += 1
         return {}
 
+    def close(self):
+        self.closes = getattr(self, "closes", 0) + 1
+        return self.flush()
+
 
 class ThreadedCollector:
     def __init__(self, name: str, work_sec: float = 0.005, fail: bool = False) -> None:
