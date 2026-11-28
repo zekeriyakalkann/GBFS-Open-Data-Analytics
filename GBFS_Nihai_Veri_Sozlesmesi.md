@@ -1,11 +1,16 @@
 # GBFS 2.3 Nihai Veri Sözleşmesi
 
 **Proje:** GBFS ile Dünya Bisiklet Paylaşım Sistemlerinin Canlı Akışı
-**Sürüm:** 1.6 · **Tarih:** 28.11.2026 · **Önceki sürümler:** 1.5, 1.4, 1.3, 1.2, 1.1 ve 1.0, değiştirilmeden [GBFS_Nihai_Veri_Sozlesmesi_v1.5.md](GBFS_Nihai_Veri_Sozlesmesi_v1.5.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.4.md](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.3.md](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.2.md](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.1.md](GBFS_Nihai_Veri_Sozlesmesi_v1.1.md) ve [GBFS_Nihai_Veri_Sozlesmesi_v1.0.md](GBFS_Nihai_Veri_Sozlesmesi_v1.0.md) dosyalarında saklanır.
+**Sürüm:** 1.7 · **Tarih:** 28.11.2026 · **Önceki sürümler:** 1.6, 1.5, 1.4, 1.3, 1.2, 1.1 ve 1.0, değiştirilmeden [GBFS_Nihai_Veri_Sozlesmesi_v1.6.md](GBFS_Nihai_Veri_Sozlesmesi_v1.6.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.5.md](GBFS_Nihai_Veri_Sozlesmesi_v1.5.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.4.md](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.3.md](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.2.md](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md), [GBFS_Nihai_Veri_Sozlesmesi_v1.1.md](GBFS_Nihai_Veri_Sozlesmesi_v1.1.md) ve [GBFS_Nihai_Veri_Sozlesmesi_v1.0.md](GBFS_Nihai_Veri_Sozlesmesi_v1.0.md) dosyalarında saklanır. v1.6 arşivi, commit `ac9066d`'deki metinle bayt bayt aynıdır.
 
-Bu sürüm v1.5'in yerine geçer. Kaynaklar, Kafka mesaj modeli, Raw Message Layer ve iki işlenmiş katmanın kuralları değişmedi. v1.6, uygulanmış DuckDB zamansal katmanını belgeler (15. bölüm): `effective_collected_at` görünümleri ve SI–SS ASOF LEFT JOIN. 2. bölümde açık bırakılan ham mesaj seçimi kararı yazıldı. Gün 6 sonuçları (replay ve batch 1) ilgili bölümlere tarihli notlar olarak eklendi; tarihli ilk çalıştırma kayıtları değiştirilmedi. Bütün değişiklikler 16. bölümde listelenir.
+Bu sürüm v1.6'nın yerine geçer. **Hesaplama kuralları, kalite eşikleri, ortak şema, Kafka mesaj modeli ve katmanların işleme kuralları değişmedi.** v1.7 şunları belgeler:
+- Gün 9 veri kalitesi incelemelerinin bulguları (28.11.2026): docomo `capacity` davranışı, Citi Bike `last_reported = 86400` kayıtları ve Citi Bike `capacity_exceeded` kayıtları (8.2, 10.2, 15.7). Ölçülen davranış ile sağlayıcı tarafından doğrulanmamış yorum ayrı yazılmıştır.
+- Raw Message Layer'daki mükerrerlerin tanımı ve doğrulaması (12.8).
+- Gün 8'de eklenen sürekli çalışma bileşenleri: Collector Service, otomatik replay ve Spark Runner (11.6). Bunlar veri modelini değiştirmez.
 
-Bu belgedeki adresler, sayılar ve tipler gerçek HTTP isteklerine dayanır. Ölçümlerin tarihi yanlarında belirtilir: 22.11.2026 (Gün 1 doğrulama raporları) veya 26.11.2026 (v1.1 kontrolü). 11. bölümdeki Kafka davranışı, `src/kafka/` ve `src/collectors/` kodundan ve 26.11.2026'daki gerçek çalışmalardan doğrulanmıştır. 12. bölüm, `src/processors/raw_messages.py` kodundan ve 26.11.2026'daki çalıştırmalardan doğrulanmıştır. 13. bölüm, `src/processors/station_information.py` kodundan ve 27.11.2026'daki çalıştırmalardan doğrulanmıştır. 14. bölüm, `src/processors/station_status.py` kodundan ve 27.11.2026'daki çalıştırmalardan doğrulanmıştır. 15. bölüm, `src/analytics/temporal_views.py` kodundan ve 28.11.2026'daki doğrulamadan (`src/analytics/verify_temporal_views.py`) doğrulanmıştır. Doğrulanamayan konular ayrıca "doğrulanmadı" diye işaretlenmiştir.
+Tarihli eski gözlem kayıtları değiştirilmedi. Bütün değişiklikler 16. bölümde listelenir.
+
+Bu belgedeki adresler, sayılar ve tipler gerçek HTTP isteklerine dayanır. Ölçümlerin tarihi yanlarında belirtilir: 22.11.2026 (Gün 1 doğrulama raporları) veya 26.11.2026 (v1.1 kontrolü). 11. bölümdeki Kafka davranışı, `src/kafka/` ve `src/collectors/` kodundan ve 26.11.2026'daki gerçek çalışmalardan doğrulanmıştır. 12. bölüm, `src/processors/raw_messages.py` kodundan ve 26.11.2026'daki çalıştırmalardan doğrulanmıştır. 13. bölüm, `src/processors/station_information.py` kodundan ve 27.11.2026'daki çalıştırmalardan doğrulanmıştır. 14. bölüm, `src/processors/station_status.py` kodundan ve 27.11.2026'daki çalıştırmalardan doğrulanmıştır. 15. bölüm, `src/analytics/temporal_views.py` kodundan ve 28.11.2026'daki doğrulamadan (`src/analytics/verify_temporal_views.py`) doğrulanmıştır. 11.6, `src/scheduler/` kodundan ve 28.11.2026'daki pilot çalışmalardan doğrulanmıştır. Gün 9 bulguları, 28.11.2026'daki salt okunur incelemelere dayanır: ham JSON dosyaları ile işlenmiş katmanlar karşılaştırıldı, hiçbir dosya değiştirilmedi. Doğrulanamayan konular ayrıca "doğrulanmadı" diye işaretlenmiştir.
 
 ---
 
@@ -94,6 +99,8 @@ Ortak şema üç kayıt türünden oluşur:
   - `effective_collected_at` ayrı, türetilmiş bir zaman referansıdır ve yalnızca DuckDB görünümünde hesaplanır.
 - **Amaç:** Replay ile sonradan gelen, daha erken toplanmış bir kopyanın etkisini (13.10/3, 14.5) fiziksel dosyaları yeniden yazmadan gidermek.
 - **Çalıştırma sırası (kullanıcı onayı, 27.11.2026):** Collector → onaylı replay → Raw Message Layer → işlenmiş katmanlar (Station Information, Station Status). Replay yalnızca açıkça onaylandığında çalıştırılır.
+  - **Gün 8 notu (28.11.2026):** Sürekli çalışmada Collector Service, teslim edilemeyen kayıtları otomatik replay ile gönderir (11.6; Gün 8 tasarımı, kullanıcı onayıyla). Elle çalıştırılan replay komutu (11.3) yine açık onayla kullanılır.
+  - Sürekli çalışmada bu sıra her kayıt için garanti edilemez. Otomatik replay, Spark Runner'ın bir döngüsünden sonra daha erken toplanmış bir kopya gönderebilir. Bu durumun etkisini `effective_collected_at` giderir (15.3). Fiziksel dosyalar değişmez.
 
 **Şemadaki 12 GBFS alanı.** 12 alanın tamamı her istasyonda mevcuttu. Citi Bike ve Bicing'in SI ile SS yanıtları ve docomo'nun SS yanıtı 26.11.2026'da, docomo'nun SI yanıtı 22.11.2026'da kontrol edildi.
 
@@ -288,6 +295,13 @@ Eşikler ayarlanabilir parametrelerdir. Varsayılan değerler:
 - Citi Bike'ta 38 istasyonun değeri 2000 öncesine düşüyor; en küçük değer `86400`. Bu kayıtlar `ANOMALOUS` olur.
 - Citi Bike'ta 14, Bicing'de 4 istasyonun değeri 24 saatten eski. Bu kayıtlar `STALE` olur.
 
+28.11.2026 gözlemleri (Gün 9 incelemesi; Citi Bike'ın 107 SS snapshot'ı, 269.533 satır):
+- **Dağılım:** `OK` 261.811, `STALE` 3.450, `ANOMALOUS` **4.272**. Her snapshot'ta 38–40 `ANOMALOUS` satır var.
+- **`ANOMALOUS` satırların hepsi aynı nedenden:** 40 istasyonda `last_reported_raw = 86400` (1970-01-02T00:00:00Z), yani 2000 öncesi. Gelecek tarihli ve negatif değer yok. Ayrıntı: 10.2.
+- **Sınıflandırma doğru uygulanıyor:** Kalite sınıfı ve yaş ham değerlerden bağımsız olarak yeniden hesaplandı; uyuşmayan satır 0.
+- **`STALE`:** 36 istasyon; yaş 24,8 saat ile 3.240 saat arasında.
+- **`OK`:** Negatif yaş (tolerans içindeki gelecek değer) yok; yaş medyanı 59 sn.
+
 docomo'da `OK` etiketi istasyon bazında güncellik anlamına gelmez (7. bölüm, kural 4). Kalite raporu bu notu her zaman gösterir.
 
 ### 8.3 Bilinen istasyon istisnaları
@@ -312,7 +326,7 @@ Kalite raporu, her sistem ve her çekim dönemi için şunları gösterir:
 1. Başarılı ve başarısız çekim sayısı, `error_message` dağılımı ve HTTP durum kodları.
 2. Reddedilen kayıt sayısı ve ret nedeni.
 3. `last_reported_quality` dağılımı (`OK` / `STALE` / `ANOMALOUS`) ve docomo notu.
-4. `bikes + docks > capacity` ihlalleri.
+4. `bikes + docks > capacity` ihlalleri. docomo'da bu sayı fiziksel kapasite ihlali olarak yorumlanmaz (10.2, 15.7). Raporda kaynak semantiği uyarısıyla nasıl gösterileceği 15.10/7'de karar bekliyor.
 5. SI ile SS arasındaki istasyon kümesi farkları ve `si_matched = false` olan SS kayıtlarının sayısı.
 6. `gbfs_version` uyarıları.
 7. Bilinen istisnalar listesi ve her istisnanın güncel değerleri (8.3).
@@ -414,7 +428,8 @@ Bu üç metin, verinin gösterildiği her çıktıda yer alır: dashboard, grafi
 | Citi Bike | 22.11.2026'da bir kez TCP bağlantı sıfırlaması oldu (curl hata 35); tekrar denemede HTTP 200 döndü. | 10.1, kural 4 |
 | Citi Bike | Yanıtlar büyük: SI ~0,8 MB, SS ~1,1 MB (22.11.2026). | gzip kabul edilir; okuma zaman aşımı 15 sn. |
 | Citi Bike | `is_installed`, `is_renting` ve `is_returning` alanları tamsayı `1/0` olarak geliyor (26.11.2026). | BOOLEAN'a çevrilir (6.2, kural 5). |
-| Citi Bike | 38 istasyonda `last_reported` 2000 öncesine düşüyor; en küçük değer `86400` (26.11.2026). | `ANOMALOUS` olarak işaretlenir; NULL yapılmaz (8.2). |
+| Citi Bike | `last_reported` 2000 öncesine düşen istasyonlar: 26.11.2026'da 38, **28.11.2026'da 40**. Ayrıntı: aşağıdaki "Citi Bike `last_reported = 86400`" notu. | `ANOMALOUS` olarak işaretlenir. NULL yapılmaz, satır silinmez veya düzeltilmez (6.2, kural 8; 8.2). |
+| Citi Bike | `capacity_exceeded = true` olan 343 satır (28.11.2026). `capacity`, GBFS 2.3'teki fiziksel kapasite anlamıyla uyumlu davranıyor. Ayrıntı: aşağıdaki "Citi Bike `capacity`" notu. | Kontrol korunur ve fiziksel kapasite tutarlılığı olarak yorumlanır (15.7). |
 | Citi Bike | 25 istasyonda `capacity = 0` (26.11.2026) | NULL'a çevrilmez (6.2, kural 4). |
 | Citi Bike | `station_id` UUID biçiminde | STRING olarak saklanır (6.2, kural 7). |
 | Citi Bike | Beslemede `en`, `fr` ve `es` dilleri var. | Yalnızca `en` adresleri kullanılır. |
@@ -422,6 +437,7 @@ Bu üç metin, verinin gösterildiği her çıktıda yer alır: dashboard, grafi
 | docomo | `last_reported` her istasyonda `last_updated` ile aynı (22.11 ve 26.11.2026). | Bayatlık analizinde kullanılmaz (7. bölüm, kural 4). |
 | docomo | Üç boolean alan bütün istasyonlarda `true` (22.11 ve 26.11.2026). Gerçek durumu yansıtıp yansıtmadıkları doğrulanamadı. | Bu alanlar saklanır. Kalite raporunda not düşülür. |
 | docomo | 50 istasyonda `capacity = 0` (22.11.2026) | NULL'a çevrilmez (6.2, kural 4). |
+| docomo | `capacity`, SI dosyasının üretildiği andaki `num_bikes_available + num_docks_available` toplamına eşit ölçüldü ve sık değişiyor (28.11.2026). GBFS 2.3'teki fiziksel kapasite anlamıyla uyuşmuyor; sağlayıcı semantiği doğrulanmadı. Ayrıntı: aşağıdaki "docomo `capacity`" notu. | Değer olduğu gibi saklanır; `capacity_exceeded` hesaplaması değişmez. docomo'da `capacity_exceeded = true` **fiziksel kapasite ihlali olarak yorumlanamaz** (15.7). |
 | docomo | Beslemede yalnızca `ja` dili var; `en` beslemesi yok. | `language = ja`. Adresler dil kodu içermez. |
 | Bicing | Varsayılan sürüm 3.0 (`/v3.0/`). 2.3 beslemesi `/v2/` yolunda. | Yalnızca 1. bölümdeki `/v2/` adresleri kullanılır. |
 | Bicing | SI ve SS adreslerinde `.json` uzantısı yok. | Adresler aynen kullanılır. |
@@ -430,6 +446,54 @@ Bu üç metin, verinin gösterildiği her çıktıda yer alır: dashboard, grafi
 | Bicing | 2 istasyonda `capacity = 0` (26.11.2026) | NULL'a çevrilmez. |
 | Bicing | `_` ile başlayan standart dışı alanlar (`_bluetooth_id`, `_ride_code_support`) ve diğer ek alanlar | Ortak şemaya alınmaz (6.2, kural 10). |
 | Bicing | Beslemede `en`, `fr`, `ca`, `nl` ve `es` dilleri var. | Yalnızca `en` adresleri kullanılır. |
+
+Aşağıdaki üç not, Gün 9'daki salt okunur incelemelerin (28.11.2026) sonuçlarıdır. İnceleme verisi: docomo'nun 5 SI ve 81 SS snapshot'ı, Citi Bike'ın 4 SI ve 107 SS snapshot'ı ile bunların ham JSON dosyaları. Ham mesaj sayısı snapshot sayısından fazladır: docomo'da 7 SI ve 109 SS mesajı, Citi Bike'ta 6 SI ve 109 SS mesajı var. Aynı içerikli mükerrer mesajlar işlenmiş katmanda tek snapshot olarak tutulur (13.5, 14.5). Her notta ölçülen davranış, doğrulanmayan yorum ve geçerli kural ayrı yazılmıştır. Bu notlar hiçbir hesaplama kuralını, eşiği veya kodu değiştirmez.
+
+**docomo `capacity`**
+
+*Ölçülen:*
+- **Aynı andaki toplamla eşitlik.** 5 SI snapshot'ının her biri, aynı turda toplanan SS ile karşılaştırıldı (SI yaşı 1 dakikadan az). `capacity = num_bikes_available + num_docks_available` eşitliği **9.675 / 9.675 satırda** (%100) tutuyor. 28.11.2026 ham SI dosyasında da 1.933 / 1.933 istasyonda tutuyor. Aynı ölçümde Citi Bike ve Bicing'de bu eşitlik satırların yalnızca küçük bir kısmında görülür (yaklaşık %11–14).
+- **Değer sık değişiyor.** `capacity` 14 dakikada 97–100 istasyonda, 40 saatte 1.073 istasyonda değişti; değişim 43'e kadar çıkıyor. 26.11.2026'da da benzer davranış görülmüştü (13.9).
+- **Aşım SI'nın yaşıyla artıyor.** `capacity_exceeded = true` 156.642 docomo SS satırının 28.269'unda (893 istasyon; aşım çoğunlukla 1–3, en fazla 38). Eşleşen SI'nın yaşına göre oran: 1 dakikadan az %0; 1–10 dk %5,5; 10–60 dk %15,0; 3 saat ve üzeri yaklaşık %21,6. Sapma iki yönde de oluşuyor; `capacity_exceeded` yalnızca artış yönünü gösterir.
+- **Boru hattı hatası yok.** Ham JSON değerleri işlenmiş değerlerle aynı; ASOF eşleştirmesi doğru (gelecekteki SI ile eşleşme 0).
+- **Ek alan yok.** docomo SI'da kapasite yorumunu değiştirebilecek `is_virtual_station`, `is_valet_station` veya `vehicle_capacity` alanları yok. SS'te `num_bikes_disabled` ve `num_docks_disabled` yok.
+
+*Doğrulanmayan:* docomo'nun veya ODPT'nin alan tanımı okunmadı. "docomo `capacity` değerini besleme üretildiği andaki `bikes + docks` toplamı olarak hesaplıyor" ifadesi veriden çıkarılmış bir yorumdur; resmi API tanımı değildir. Ölçümler, alanın GBFS 2.3'teki "istasyondaki kurulu yuvaların tamamı" anlamıyla uyuşmadığına işaret ediyor.
+
+*Kural:*
+- `capacity` değiştirilmeden saklanır. Türetilmiş bir kapasite değeri üretilmez (6.2, kural 1).
+- `capacity_exceeded` docomo için de 15.7'deki gibi hesaplanır. Kaldırılmaz ve NULL yapılmaz.
+- docomo'da `capacity_exceeded = true` **fiziksel kapasite ihlali olarak yorumlanamaz.** Ölçüme göre yalnızca `bikes + docks` toplamının eşleşen SI'dan bu yana arttığını gösterir. docomo `capacity` değerini fiziksel kapasite olarak kullanan her analiz bu notu dikkate almalıdır.
+- Raporlarda kaynak semantiği uyarısıyla nasıl gösterileceği açık konudur (15.10/7).
+
+**Citi Bike `last_reported = 86400`**
+
+*Ölçülen:*
+- **Kapsam.** 40 istasyon, 4.272 satır. 38 istasyon 107 snapshot'ın hepsinde bu değeri taşıyor. Kalan 2 istasyon (`50575cba-95ac-4134-9da1-3eec8253afc4`, `66dd9213-0aca-11e7-82f6-3863bb44ef7c`) yalnızca 28.11.2026 snapshot'larında, ama o günün 103 snapshot'ının hepsinde. Bu iki istasyon 26.11.2026'da da kurulu değildi, ama o günkü ham kayıtlarda gerçek, eski bir `last_reported` değeri vardı.
+- **Değer.** `last_reported_raw = 86400`, yani 1970-01-02T00:00:00Z. 2000 öncesi olduğu için `ANOMALOUS` (8.2).
+- **Alan değerleri.** Bu satırların hepsinde `is_installed`, `is_renting` ve `is_returning` false; `num_bikes_available` ve `num_docks_available` 0. Ham veride `num_bikes_disabled` ve `num_docks_disabled` de 0.
+- **SI.** 40 istasyonun hepsi SI'da var; 23'ünün `capacity` değeri 0.
+- **Ham ile işlenmiş aynı.** Ham veride 4.348 satır var. Fark, aynı içerikli iki mükerrer çekimden geliyor; bunlar işlenmiş katmanda birer snapshot olarak tutulur (14.5).
+- **Kural her kurulu olmayan istasyona uymuyor.** Kurulu olmayan 6 istasyon daha gerçek ama eski bir `last_reported` taşıyor ve `STALE` olarak görünüyor (436 satır). `OK` satırlarında `is_installed = false` yok.
+
+*Doğrulanmayan:* Kaynağın bu değeri neden kullandığı sağlayıcı dokümanıyla doğrulanmadı. Değerin kurulu olmayan istasyonlar için kullanılan bir yer tutucu olduğu, veriden çıkarılmış bir yorumdur.
+
+*Kural:* 8.2 değişmez. Satırlar `ANOMALOUS` olarak işaretlenir. `last_reported` NULL yapılmaz, satırlar silinmez veya düzeltilmez. İstasyonlar 8.3'teki istisna listesine eklenmedi. Kalite raporunda ayrı bir alt grup olarak gösterilmeleri açık konudur (14.10/6).
+
+**Citi Bike `capacity`**
+
+*Ölçülen:*
+- **Kapsam.** `capacity_exceeded = true` 269.533 satırın 343'ünde (26.11.2026: 2, 28.11.2026: 341); NULL 0. Aşım büyüklüğü 1 olan satır 286, 2 olan 54, 3 olan 3. 152 istasyonda görülüyor; hiçbirinde sürekli değil.
+- **Öne çıkan istasyon.** W 54 St & 6 Ave (`1791472201147965920`) 107 snapshot'ın 71'inde aşıyor. `capacity` 4 SI snapshot'ının hepsinde 63; bu snapshot'ları oluşturan 6 ham SI mesajının hepsinde de 63. 109 ham SS çekiminde `bikes + docks` 61–66; `num_docks_disabled` her çekimde 0; `num_bikes_disabled` 100 çekimde 0, 9 çekimde 1. Kalan 151 istasyon toplam 272 satır; her biri en fazla 10 snapshot'ta aşıyor.
+- **Aşım anındaki durum.** İstasyon dolu değil: `num_docks_available = 0` olan aşım satırı 0. 343 satırın 330'unda e-bisiklet var. `capacity = 0` olan aşım satırı yok.
+- **`capacity` sabit.** 4 SI snapshot'ı arasındaki 7.557 ardışık karşılaştırmada (3 geçiş × 2.519 istasyon) yalnızca 7 değişim var; değişim en fazla 1.
+- **GBFS anlamıyla uyumlu.** Aynı turda (SI yaşı 1 dakikadan az, 12.595 satır) `bikes + docks + num_bikes_disabled + num_docks_disabled` toplamı, `capacity`'ye 8.614 satırda eşit, 3.824 satırda küçük, 157 satırda büyük. Bu, GBFS 2.3 tanımıyla (kurulu yuvaların tamamı, dolu ve boş) uyumlu.
+- **SI yaşıyla zayıf ilişki.** Eşleşen SI'nın yaşına göre aşım oranı: 1 dakikadan az %0,04; 1–10 dk %0,04; 10–60 dk %0,05; 1–3 saat %0,07; 3 saat ve üzeri %0,17. Taze SI ile de aşım oluşuyor.
+- **Ham ile işlenmiş aynı:** 343 / 343.
+
+*Doğrulanmayan:* Küçük aşımların nedeni belirlenemedi. Yayımlanan `capacity` gerçek yuva sayısından düşük olabilir ya da e-bisikletler yuva dışında istasyona bağlanıyor olabilir.
+
+*Kural:* 15.7 değişmez. Citi Bike için `capacity_exceeded` korunur ve fiziksel kapasite tutarlılığının işareti olarak yorumlanır.
 
 ### 10.3 Projeden çıkarılan kaynaklar (tarihçe)
 
@@ -525,7 +589,7 @@ Her başarılı çekim bir Kafka mesajıdır. Başarısız çekimler Kafka'ya g�
 1. Başarılı çekim önce diske yazılır: gövde, metadata ve `kafka_delivery: pending`.
 2. Ardından Kafka'ya gönderilir. Teslim sonuçları çalışmanın sonunda toplanır ve her kaydın `kafka_delivery` bölümüne atomik olarak yazılır.
 3. Kafka'ya ulaşılamazsa çekimler yine diske yazılır; kayıtlar `failed` (`kafka_unavailable`) olur. Collector'ın çıkış kodu, bütün çekimler ve gönderimler başarılıysa 0, en az biri başarısızsa 1, yapılandırma hatasında 2'dir. `--no-kafka` seçeneğiyle Kafka'ya hiç bağlanılmaz ve kayıtlar `pending` kalır.
-4. **Replay** (`python -m src.kafka.replay`) açıkça çalıştırılan tek seferlik bir komuttur; scheduler yoktur.
+4. **Replay** (`python -m src.kafka.replay`) açıkça çalıştırılan tek seferlik bir komuttur. Sürekli çalışmada Collector Service, aynı replay mekanizmasını otomatik olarak da çalıştırır (11.6).
    - Yalnızca `raw_file` dolu ve `kafka_delivery.status` `pending` veya `failed` olan kayıtları gönderir.
    - Son `--min-age-sec` saniye (varsayılan 60) içinde oluşmuş ya da denenmiş `pending` kayıtları atlar. Böylece collector'ın o anda gönderdiği kayıtlar ikinci kez gönderilmez.
    - `--dry-run` yalnızca listeler; Kafka'ya bağlanmaz, dosya değiştirmez. `--batch-size` (varsayılan 100) bir flush'ta gönderilecek en fazla mesaj sayısıdır.
@@ -533,7 +597,7 @@ Her başarılı çekim bir Kafka mesajıdır. Başarısız çekimler Kafka'ya g�
 6. Replay mesajı ilk gönderimle aynı girdilerden üretir: kayıtlı topic, key, timestamp, header'lar ve value. `collection_id` değişmez. Ham JSON dosyası değiştirilmez; yalnızca `kafka_delivery` güncellenir.
 7. Replay'in çıkış kodu, gönderilecek kayıt yoksa veya hepsi teslim edildiyse 0, en az bir kayıt teslim edilemediyse veya bütünlük hatası verdiyse 1, yapılandırma hatasında 2'dir. Replay `logs/replay.log`, collector `logs/collector.log` dosyasına yazar.
 
-**Teslim garantisi en az bir kezdir (at-least-once).** Tam olarak bir kez teslim garanti edilmez. Broker'a ulaşıp onayı alınamayan bir mesaj replay ile ikinci kez yazılabilir. `enable.idempotence` yalnızca tek bir producer oturumu içindeki tekrarları önler. **Tüketiciler mükerrer kayıtları `collection_id` header'ıyla ayıklamalıdır**; `content_sha256` ek bir kontrol olarak kullanılabilir. Replay ile gönderilen eski kayıtlar offset sırasında daha geç yer alır. Zaman sıralaması offset'e göre değil, `collected_at`'e göre yapılmalıdır.
+**Teslim garantisi en az bir kezdir (at-least-once).** Tam olarak bir kez teslim garanti edilmez. Broker'a ulaşıp onayı alınamayan bir mesaj replay ile ikinci kez yazılabilir. `enable.idempotence` yalnızca tek bir producer oturumu içindeki tekrarları önler. **Tüketiciler mükerrer kayıtları `collection_id` header'ıyla ayıklamalıdır**; `content_sha256` ek bir kontrol olarak kullanılabilir. Raw Message Layer mükerrerleri korur; ayıklama işlenmiş katmanlarda yapılır (12.8). Replay ile gönderilen eski kayıtlar offset sırasında daha geç yer alır. Zaman sıralaması offset'e göre değil, `collected_at`'e göre yapılmalıdır.
 
 ### 11.4 Eski kayıtların durumlandırılması (backfill)
 
@@ -568,9 +632,71 @@ Her başarılı çekim bir Kafka mesajıdır. Başarısız çekimler Kafka'ya g�
 | Station Information işlenmiş katmanı (Parquet) | `data/processed/station_information/` (13. bölüm) | Otomatik silme yok. Checkpoint'iyle birlikte korunur (13.6). Git deposuna eklenmez. | ZSTD |
 | Station Status işlenmiş katmanı (Parquet) | `data/processed/station_status/` (14. bölüm) | Otomatik silme yok. Checkpoint'iyle birlikte korunur (14.6). Git deposuna eklenmez. | ZSTD |
 | DuckDB zamansal görünümleri | Bellekte, bağlantı başına (15. bölüm) | Veri saklamaz. Görünümler her bağlantıda Parquet katmanları üzerinde yeniden tanımlanır; `.duckdb` dosyası oluşturulmaz (`data/warehouse/` boş). | — |
-| Loglar | `logs/collector.log`, `logs/replay.log` | Döndürme yok | Yok |
+| Loglar (tek seferlik komutlar) | `logs/collector.log`, `logs/replay.log` | Döndürme yok | Yok |
+| Loglar (sürekli çalışma, 11.6) | `logs/collector_service-YYYYMMDD.log`, `logs/spark_runner-YYYYMMDD.log`, `logs/spark_output-YYYYMMDD.log` (UTC günü) | Bugün dahil son 14 gün (`settings.yaml` → `scheduler.log_retention_days`); daha eskiler servis tarafından silinir | Yok |
+| Servis durum dosyaları | `logs/status/collector.json`, `logs/status/spark.json` | Üzerine yazılır (atomik). Yalnızca operasyonel durumdur; veri değildir ve bu sözleşmenin veri katmanlarına ait değildir. | Yok |
 
 Kafka 7 günden sonra mesajları sildiği için kalıcı kaynak `data/raw` klasörüdür. Spark'ın Kafka'dan okuyup Raw Message Layer'a yazdığı mesajlar, Kafka'dan silindikten sonra da orada kalır. Replay yalnızca `pending` ve `failed` kayıtları gönderir. Kafka'dan saklama süresi dolduğu için silinmiş `delivered` bir kaydı yeniden göndermek için bir mekanizma yoktur. Ham verinin diskte saklanma süresi ve sıkıştırılması açık konudur.
+
+### 11.6 Sürekli çalışma: Collector Service, otomatik replay ve Spark Runner
+
+Gün 8'de (28.11.2026) iki sürekli çalışan servis eklendi. İkisi de **veri modelini değiştirmez.** Şunlar aynı kalır:
+- ham dosya düzeni (9.4);
+- metadata ve `kafka_delivery` bölümü (11.2);
+- Kafka mesaj modeli (11.1);
+- katmanların işleme kuralları (12–15).
+
+Uygulama `src/scheduler/` altındadır; ayarlar `config/settings.yaml` → `scheduler` bölümündedir. Tek seferlik collector ve replay komutları değişmeden kalır.
+
+**Collector Service** (`python -m src.scheduler.collector_service`):
+- **Çekim adımları.** Tek seferlik collector'ın çekim, diske yazma ve Kafka'ya gönderme adımlarını aynen kullanır (11.3, madde 1–3). Her başarılı çekim önce diske yazılır.
+- **Worker'lar.** Her (kaynak, besleme) çifti için bir worker vardır.
+- **`station_status`.** 60 sn'lik sabit oranlı slotlarla çekilir. İş uzarsa kaçırılan slotlar atlanır, telafi edilmez.
+- **`station_information`.** Son başarılı çekimden 24 saat sonra çekilir. Başarısız çekim `si_failure_retry_sec` (900 sn) sonra yeniden denenir. Son başarılı çekim `data/raw`'daki metadata kayıtlarından bulunur; ayrı bir durum dosyası tutulmaz.
+- **Disk koruması.** Boş disk `min_free_disk_gb` (20 GiB) altındaysa yeni çekim başlamaz. Hiçbir dosya silinmez.
+- **Kafka kullanılamazsa.** Çekimler diske yazılmaya devam eder ve kayıtlar `failed` olur. Yeniden bağlanma en fazla `kafka_reconnect_sec`'te (60 sn) bir denenir.
+- **Tek örnek.** Aynı anda tek servis örneği çalışır (işletim sistemi kilidi, `logs/collector_service.lock`).
+
+**Otomatik replay** (Collector Service içinde):
+- **Aynı mekanizma.** 11.3'teki replay mekanizması değiştirilmeden kullanılır:
+  - yalnızca `pending` ve `failed` kayıtlar gönderilir;
+  - ham dosyanın baytı ve SHA-256'sı doğrulanır;
+  - mesaj aynı topic, key, timestamp, header ve value ile üretilir;
+  - `collection_id` değişmez.
+- **Ne zaman çalışır.** Servis açılışında bir kez çalışır. Sonra yalnızca gerektiğinde (`replay_interval_sec`, 900 sn) ve Kafka yeniden erişilebilir olduğunda çalışır. Kafka kullanılamıyorsa ertelenir.
+- **Collector ile çakışmaz.**
+  - Son `replay_min_age_sec` (300 sn) içinde oluşmuş veya denenmiş `pending` kayıtlar atlanır.
+  - Collector'ın o anda işlediği kayıtlar ayrıca bir kayıt defteriyle dışlanır.
+  - Böylece ikisi aynı metadata dosyasına aynı anda yazmaz.
+- **Sınırlı deneme.**
+  - Bir kayıt, bir servis çalışması boyunca en fazla 5 kez otomatik gönderilir.
+  - Bütünlük hatası veren kayıt tekrar denenmez.
+  - Bu kayıtlar elle çalıştırılan replay'e kalır.
+- **Aynı anda kullanım.** Servis çalışırken tek seferlik collector ve replay komutları aynı anda çalıştırılmaz.
+
+**Teslim garantisi değişmez: en az bir kez (11.3).** Otomatik replay de onayı alınamamış bir mesajı ikinci kez yazabilir.
+- **Örnek:** Gün 8'deki kurtarma testinde (28.11.2026) servis zorla sonlandırıldı. Bicing'in bir SS çekimi (`collection_id` `c7e74383…`) Kafka'ya ulaşmıştı, ama metadata'sı `pending` kalmıştı. Kayıt replay ile yeniden gönderildi ve Kafka'da iki kez yer aldı: `gbfs.station_status.raw` offset 84 ve 85. İki kopyada `collection_id` ve SHA-256 aynı.
+- Raw Message Layer iki satırı da korur. İşlenmiş katmanda tek snapshot vardır (12.8, 14.5).
+
+**Spark Runner** (`python -m src.scheduler.spark_runner`):
+- **Aşamalar.** Mevcut dört Spark işini aynen ve bu sırayla çalıştırır:
+  1. Raw Message Layer, Station Information
+  2. Raw Message Layer, Station Status
+  3. Station Information işlenmiş katmanı
+  4. Station Status işlenmiş katmanı
+
+  Hepsi `availableNow` ile çalışır (12.7, 13.4, 14.4). Yeni bir işleme hattı yoktur.
+- **Döngüler.** `spark_interval_sec` (300 sn) aralıklı, sabit oranlıdır. Kaçırılan döngüler atlanır.
+- **Hata ve zaman aşımı.** Bir aşama başarısız olursa veya `spark_step_timeout_sec` (900 sn) aşılırsa o döngüde sonraki aşamalar çalışmaz. Sonraki döngü checkpoint'lerden devam eder. Runner checkpoint, çıktı ve staging dosyalarına dokunmaz.
+- **Devre kesici.** İşlenmiş katman aşamalarından biri üç ardışık döngüde başarısız olursa o aşama elle sıfırlanana kadar çalışmaz (`--reset-breaker`).
+- **Tek örnek.** Aynı anda tek runner örneği çalışır (`logs/spark_runner.lock`; container içinde ayrıca `flock`).
+- **Kapsam dışı.** DuckDB zamansal görünümleri ayrı bir işleme adımı değildir ve runner'ın kapsamında değildir (15.1).
+
+**Birleşik pilot (28.11.2026, yaklaşık 73 dk):**
+- 213 SS çekiminin hepsi başarılı ve Kafka'ya teslim edildi. 15 Spark döngüsünün hepsi başarılı.
+- Veri kaybı, yeniden işleme veya checkpoint tutarsızlığı yok.
+- Döngü süresinin medyanı 146,8 sn (aralığın %49'u). Station Status aşamasının süresi veri büyüdükçe uzuyor. Uzun vadeli büyüme ölçülmedi.
+- SI çekimi, otomatik replay, devre kesici, zaman aşımı ve disk koruması bu pilotta tetiklenmedi.
 
 ---
 
@@ -656,7 +782,7 @@ Bölümleme yalnızca `collected_date` iledir; `system_id` bir bölüm kolonu de
 ### 12.7 Streaming ve checkpoint
 
 - **İki bağımsız query:** `raw_messages_station_information` ve `raw_messages_station_status`. Kafka ayarları: `kafka.bootstrap.servers=kafka:29092`, `includeHeaders=true`, `failOnDataLoss=true`, `startingOffsets=earliest`, `maxOffsetsPerTrigger=300`.
-- **Tetikleme `availableNow`:** O anda Kafka'da olan yeni mesajlar işlenir (gerekirse birkaç batch'e bölünerek) ve query durur. Scheduler yoktur; komut elle çalıştırılır.
+- **Tetikleme `availableNow`:** O anda Kafka'da olan yeni mesajlar işlenir (gerekirse birkaç batch'e bölünerek) ve query durur. Komut elle veya Spark Runner ile (11.6) çalıştırılır; Spark Runner bu kuralları değiştirmez.
 - **`startingOffsets=earliest`:** Yalnızca checkpoint yokken geçerlidir. Sonraki çalıştırmalar checkpoint'teki offset'ten devam eder. Yeni mesaj yoksa veri yazılmaz ve dosyalar değişmez (26.11.2026'da doğrulandı: ikinci çalıştırmada 0 mesaj, 24 dosya birebir aynı).
 - **Tam olarak bir kez yazım:** File sink, Spark'ın offset'lerine göre tam olarak bir kez yazar. Yarıda kalan bir batch yeniden çalıştırıldığında `_spark_metadata` günlüğüne girmemiş dosyalar kalabilir. Spark bunları okumaz.
 - **Kafka offset'leri:** Spark offset commit etmez; consumer group oluşmaz. Kafka'daki mesajlar değişmez.
@@ -665,7 +791,16 @@ Bölümleme yalnızca `collected_date` iledir; `system_id` bir bölüm kolonu de
 
 ### 12.8 Mükerrer kayıtlar
 
-Ham katman mükerrer kayıtları korur. Replay veya yeniden gönderim nedeniyle aynı `collection_id` farklı offset'lerde birden fazla satır olarak bulunabilir. Bu katmanda tekil anahtar `(topic, partition, offset)` çiftidir. Mükerrerlerin ayıklanması işlenmiş katmanın görevidir. Station Information için 13.5'te, Station Status için 14.5'te uygulandı.
+Ham katman mükerrer kayıtları korur. Replay veya yeniden gönderim nedeniyle aynı `collection_id` farklı offset'lerde birden fazla satır olarak bulunabilir. Bu katmanda tekil anahtar `(topic, partition, offset)` üçlüsüdür. Mükerrerlerin ayıklanması işlenmiş katmanın görevidir. Station Information için 13.5'te, Station Status için 14.5'te uygulandı.
+
+| Durum | Anlamı |
+| --- | --- |
+| Aynı `(topic, partition, offset)` birden fazla satırda | Hata. Tekil anahtar bozulmuştur. |
+| Aynı `collection_id` ve aynı `value_sha256`, farklı offset'lerde | Hata değil. En az bir kez teslimatın (11.3) beklenen sonucudur; satırlar korunur. Örnek: `c7e74383…`, `gbfs.station_status.raw` offset 84 ve 85 (11.6). |
+| Aynı `collection_id`, farklı `value_sha256` | Çelişki ve hata. Aynı çekim tek bir içerik taşır. |
+| `collection_id` eksik | Hata. |
+
+**Doğrulama (Gün 9, 28.11.2026):** `docker/spark/verify_raw_messages.py` bu tabloya göre kontrol eder: `(topic, partition, offset)` tekilliği, eksik `collection_id` ve aynı `collection_id`'nin farklı içerikle gelmesi. Aynı içerikli tekrarlar hata sayılmaz; çıktıda ayrıca listelenir. Önceki sürüm her `collection_id`'nin tekil olmasını bekliyordu; bu yüzden `c7e74383` kopyası yüzünden başarısız oluyordu. Gerçek veride sonuç 27/27; aynı içerikli tekrar 1 (`c7e74383`), çelişki 0, eksik 0.
 
 ### 12.9 Okuma
 
@@ -775,7 +910,7 @@ JSON gövdesi Spark'ın VARIANT tipiyle (`try_parse_json`) okunur. VARIANT, JSON
 - **Eski kayıtlar sessizce elenmez:**
   - Watermark kullanılmaz. Replay ile sonradan gelen eski bir mesaj, `collected_at` değeri ne kadar eski olursa olsun işlenir.
   - Spark'ın file source'u, en yeni dosyadan `maxFileAge` (varsayılan 7 gün) daha eski görünen yeni dosyaları atlar. Bu yüzden `maxFileAge` 36500 gün yapılmıştır.
-- **Tetikleme `availableNow`:** O anda ham katmanda olan yeni dosyalar işlenir ve query durur. Scheduler yoktur.
+- **Tetikleme `availableNow`:** O anda ham katmanda olan yeni dosyalar işlenir ve query durur. Komut elle veya Spark Runner ile (11.6) çalıştırılır.
 - **Checkpoint:** `checkpoint/station_information/`. File source'un hangi dosyaları işlediğini ve batch numaralarını tutar. State store yoktur; dedup için gereken geçmiş, işlenmiş katmandan okunur (13.5).
 - **Tekrar çalıştırma:** Yeni ham dosya yoksa batch çalışmaz. Çıktı ve checkpoint dosyaları değişmez (27.11.2026'da hash ile doğrulandı: 9 dosya birebir aynı).
 
@@ -1075,6 +1210,11 @@ Kalıcı bir ret veya kalite tablosu yoktur (13.10/2).
 3. SI–SS ASOF JOIN, `si_matched` alanı (2. bölüm) ve `bikes + docks > capacity` işareti (6.2, kural 9) **uygulandı** (15.4, 15.6, 15.7; 28.11.2026). Bunları sayan kalıcı kalite raporu henüz yok (8.4, 13.10/2).
 4. Aynı snapshot'ta aynı `station_id`'nin iki kez geçmesi kontrol edilmez. 27.11.2026 verisinde görülmedi.
 5. `is_installed`, `is_renting` ve `is_returning` alanlarının birlikte analizi yapılmaz. Örneğin `is_installed = false` iken `is_renting = true` olan kayıt kontrol edilmez. Bu analiz veri kalitesi aşamasına bırakıldı. docomo'da üç alan da bütün kayıtlarda `true` (10.2).
+   - **Kısmi gözlem (Citi Bike, 28.11.2026):** `is_installed = false` olan satırlar 4.272 `ANOMALOUS` (40 istasyon, `last_reported = 86400`) ve 436 `STALE` (6 istasyon). `OK` satırlarında `is_installed = false` yok (10.2). Genel çapraz kontrol hâlâ uygulanmadı.
+6. **Citi Bike `last_reported = 86400`:** Kurulu olmayan istasyonların kalite raporunda ayrı bir alt grup olarak gösterilip gösterilmeyeceği karar bekliyor (10.2).
+   - **Belirlenmiş olanlar (28.11.2026):** `ANOMALOUS` sınıflandırması (8.2) değişmez. Satırlar silinmez, düzeltilmez; `last_reported` NULL yapılmaz. Bu konu için yeni bir hesaplama, kolon veya ortak şema değişikliği yapılmaz.
+   - **Açık olan:** Raporlama aşamasında bu kayıtların ayrı bir alt grup olarak gösterilmesi bir seçenektir. Alt grubun tanımı ve gösterimi bu madde karara bağlandığında belirlenir. Gün 9.5 ölçümünde (28.11.2026) `last_reported_raw = 86400 AND NOT is_installed` koşulu 4.272 `ANOMALOUS` satırın hepsini kapsıyordu; bu bir ölçümdür, tanım değildir.
+   - Değerin kurulu olmayan istasyonlar için bir yer tutucu olduğu, sağlayıcı tarafından doğrulanmamış bir yorumdur.
 
 ---
 
@@ -1171,6 +1311,14 @@ ASOF LEFT JOIN station_information_effective AS si
 - Toplama BIGINT ile yapılır.
 - Satır reddedilmez, silinmez; değerler düzeltilmez.
 
+**Kaynağa göre yorum (Gün 9, 28.11.2026).** Hesaplama üç kaynakta da aynıdır ve değişmedi. Değerin anlamı ise kaynağın `capacity` alanına bağlıdır (10.2):
+
+| Kaynak | Yorum |
+| --- | --- |
+| Citi Bike | `capacity` GBFS 2.3'teki fiziksel kapasite anlamıyla uyumlu. `true`, fiziksel kapasite tutarlılığının ihlalidir. Kontrol korunur (343 satır; aşım 1–3). |
+| docomo | `capacity`, SI üretildiği andaki `bikes + docks` toplamına eşit ölçüldü; sağlayıcı semantiği doğrulanmadı. `true` **fiziksel kapasite ihlali olarak yorumlanamaz.** Değer hesaplanmaya devam eder; NULL yapılmaz. |
+| Bicing | Ayrıca incelenmedi. docomo incelemesindeki karşılaştırmada `capacity`, fiziksel bir üst sınır gibi davranıyordu. |
+
 ### 15.8 Kullanım
 
 Proje kökünde, `.venv` etkin:
@@ -1232,6 +1380,10 @@ Girdi, 13.9 ve 14.9'daki batch 0 + batch 1 verisidir.
 4. **Geç gelen erken kopya** gerçek veride henüz gözlenmedi (15.9). Davranış sentetik testlerle güvence altında.
 5. **İstasyon bazında eşleşme** (15.4), en güncel SI snapshot'ından çıkarılmış bir istasyonu eski kaydıyla eşleştirir. Bu satırları ayrıca işaretleyen bir kolon yoktur; `si_source_last_updated` ile tespit edilebilir.
 6. **Performans:** Görünümler her sorguda Parquet dosyalarını yeniden tarar. Veri hacmi büyüdüğünde ölçülmesi gerekir. 28.11.2026'da ölçülmedi.
+7. **docomo `capacity_exceeded`:** Kalite ve analitik raporlarda nasıl gösterileceği karar bekliyor (10.2, 15.7).
+   - **Belirlenmiş olanlar (28.11.2026):** Hesaplama (15.7) değişmez. Değerler NULL yapılmaz ve silinmez. docomo için bu değer fiziksel kapasite ihlali olarak yorumlanmaz. Bu konu için yeni bir hesaplama, kolon veya ortak şema değişikliği yapılmaz.
+   - **Açık olan:** Raporlarda kaynak semantiği uyarısıyla gösterilmesi değerlendirilecek.
+   - Sağlayıcının (docomo / ODPT) alan tanımı doğrulanmadı.
 
 ---
 
@@ -1247,7 +1399,39 @@ Tablolardaki bölüm numaraları ilgili sürümdeki numaralardır.
 | 1.3 | 26.11.2026 | Spark Raw Message Layer (12. bölüm) belgelendi. İşlenmiş katman henüz yok. Kaynaklar, ortak şema ve Kafka mesaj modeli değişmedi. Arşiv: [GBFS_Nihai_Veri_Sozlesmesi_v1.3.md](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md) |
 | 1.4 | 27.11.2026 | Station Information işlenmiş katmanı (13. bölüm) belgelendi. 3. bölüme `collected_at`, `collected_date` ve tip kuralları eklendi. Kaynaklar, Kafka mesaj modeli ve Raw Message Layer değişmedi. Station Status işlenmiş katmanı henüz yok. Arşiv: [GBFS_Nihai_Veri_Sozlesmesi_v1.4.md](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md) |
 | 1.5 | 27.11.2026 | Station Status işlenmiş katmanı (14. bölüm) belgelendi. 4. bölüme `collected_at`, `collected_date` ve tip kuralları eklendi. `last_reported` TIMESTAMP aralığı kuralı ve yaşın referans zamanı yazıldı. Kaynaklar, Kafka mesaj modeli, Raw Message Layer ve Station Information katmanı değişmedi. Arşiv: [GBFS_Nihai_Veri_Sozlesmesi_v1.5.md](GBFS_Nihai_Veri_Sozlesmesi_v1.5.md) |
-| 1.6 | 28.11.2026 | DuckDB zamansal katmanı (15. bölüm) belgelendi: `effective_collected_at` görünümleri, SI–SS ASOF LEFT JOIN, `si_matched`, `capacity_exceeded`. 2. bölümde ham mesaj seçimi kararı yazıldı. Gün 6 replay ve batch 1 sonuçları tarihli notlarla eklendi. Kaynaklar, Kafka mesaj modeli, Raw Message Layer ve iki işlenmiş katmanın kuralları değişmedi. |
+| 1.6 | 28.11.2026 | DuckDB zamansal katmanı (15. bölüm) belgelendi: `effective_collected_at` görünümleri, SI–SS ASOF LEFT JOIN, `si_matched`, `capacity_exceeded`. 2. bölümde ham mesaj seçimi kararı yazıldı. Gün 6 replay ve batch 1 sonuçları tarihli notlarla eklendi. Kaynaklar, Kafka mesaj modeli, Raw Message Layer ve iki işlenmiş katmanın kuralları değişmedi. Arşiv: [GBFS_Nihai_Veri_Sozlesmesi_v1.6.md](GBFS_Nihai_Veri_Sozlesmesi_v1.6.md) (commit `ac9066d`'deki metinle bayt bayt aynı) |
+| 1.7 | 28.11.2026 | Gün 9 veri kalitesi bulguları belgelendi: docomo `capacity` davranışı, Citi Bike `last_reported = 86400` (40 istasyon) ve Citi Bike `capacity_exceeded`. 12.8'deki mükerrer tanımı netleştirildi. Gün 8'in sürekli çalışma bileşenleri belgelendi (11.6). Hesaplama kuralları, eşikler, ortak şema, Kafka mesaj modeli ve katmanların işleme kuralları değişmedi. |
+
+**v1.6 → v1.7 değişiklikleri:**
+
+| Bölüm | v1.6 | v1.7 |
+| --- | --- | --- |
+| Başlık | Sürüm 1.6; doğrulama kaynakları 15. bölüme kadar | Sürüm 1.7. v1.6 arşiv bağlantısı. v1.7'nin kapsamı. 11.6 ve Gün 9 bulgularının doğrulama kaynağı. |
+| 2 | Çalıştırma sırası: "Replay yalnızca açıkça onaylandığında çalıştırılır" | Gün 8 notu eklendi: Collector Service'teki otomatik replay. Sürekli çalışmada sıranın her kayıt için garanti edilemediği ve etkiyi `effective_collected_at`'in giderdiği yazıldı. Onaylı sıra kaydı değişmedi. |
+| 8.2 | 26.11.2026 gözlemleri | 28.11.2026 gözlemleri eklendi: Citi Bike kalite dağılımı, 40 istasyon, bağımsız yeniden hesapta uyuşmazlık 0. Koşullar ve eşikler değişmedi. |
+| 8.4 | Madde 4: `bikes + docks > capacity` ihlalleri | docomo notu eklendi: fiziksel kapasite ihlali olarak yorumlanmaz |
+| 10.2 | Citi Bike: "38 istasyonda `last_reported` 2000 öncesi" | 28.11.2026'da 40 istasyon. Yeni satırlar: Citi Bike `capacity_exceeded`, docomo `capacity`. Tablonun altına üç kaynak notu eklendi; her notta ölçülen davranış, doğrulanmayan yorum ve kural ayrı yazıldı. |
+| 11.3 | "Replay … tek seferlik bir komuttur; scheduler yoktur" | Otomatik replay'e (11.6) ve Raw Message Layer mükerrerlerine (12.8) referans eklendi. Replay kuralları değişmedi. |
+| 11.5 | Loglar: `collector.log`, `replay.log` | Sürekli çalışmanın günlük logları (14 gün) ve servis durum dosyaları eklendi |
+| 11.6 (yeni) | — | Collector Service, otomatik replay, Spark Runner ve birleşik pilot sonuçları. Veri modelinin değişmediği yazıldı. |
+| 12.7, 13.4 | "Scheduler yoktur" | Komut elle veya Spark Runner ile çalıştırılır; tetikleme kuralları değişmedi |
+| 12.8 | Tekil anahtar `(topic, partition, offset)` "çifti" | "Üçlüsü" olarak düzeltildi. Durum tablosu eklendi: aynı `collection_id` ve aynı SHA-256 hata değil; farklı SHA-256 çelişki. `verify_raw_messages.py` doğrulaması eklendi (Gün 9, 27/27). Kural değişmedi. |
+| 14.10 | 5 madde | Madde 5'e Citi Bike `is_installed` gözlemi; yeni madde 6: yer tutucu `last_reported`'ın raporda ayrı gösterilmesi (karar bekliyor) |
+| 15.7 | Hesaplama kuralı | Kaynağa göre yorum tablosu eklendi. Hesaplama değişmedi. |
+| 15.10 | 6 madde | Yeni madde 7: docomo `capacity_exceeded`'in raporda nasıl gösterileceği (karar bekliyor) |
+| 16 | v1.6 satırı | v1.7 satırı ve bu tablo eklendi. v1.6 satırına arşiv bağlantısı eklendi. Önceki tablolar değişmedi. |
+
+Bölüm 1, 3–7, 8.1, 8.3, 9, 10.1, 10.3, 10.4, 11.1, 11.2, 11.4, 12.1–12.6, 12.9, 13.1–13.3, 13.5–13.10, 14.1–14.9 ve 15.1–15.6, 15.8, 15.9 değişmedi.
+
+**v1.7 düzeltmeleri (28.11.2026, Gün 9.6; sürüm numarası değişmedi):** Yalnızca yanlış yazılmış iki sayı düzeltildi ve iki açık konunun belirlenmiş sınırları yazıldı. Bulguların yorumu, kod, şema ve kurallar değişmedi.
+
+| Bölüm | Değişiklik |
+| --- | --- |
+| Başlık, 16 | v1.6 arşivi oluşturuldu ([GBFS_Nihai_Veri_Sozlesmesi_v1.6.md](GBFS_Nihai_Veri_Sozlesmesi_v1.6.md); commit `ac9066d`'deki metinle bayt bayt aynı); "git geçmişinde" ifadeleri arşiv bağlantısıyla değiştirildi |
+| 10.2 (inceleme verisi) | docomo "82 SS snapshot'ı" → **81**; Citi Bike "6 SI snapshot'ı" → **4**. Ham mesaj sayıları (docomo 7 SI / 109 SS, Citi Bike 6 SI / 109 SS) ve aradaki farkın mükerrerlerden geldiği eklendi. |
+| 10.2 (Citi Bike `capacity`) | W 54 St & 6 Ave: "6 SI snapshot'ının hepsinde 63" → 4 SI snapshot'ının ve 6 ham SI mesajının hepsinde 63. 7.557 karşılaştırmanın kaynağı (3 geçiş × 2.519 istasyon) yazıldı. |
+| 8.4 (madde 4), 10.2 (docomo kuralı) | "Rapor bu notu gösterir" ifadesi kaldırıldı; gösterim 15.10/7'deki karara bağlandı |
+| 14.10/6, 15.10/7 | Karar maddeleri korundu. Belirlenmiş sınırlar (sınıflandırma ve hesaplama değişmez; NULL, silme, yeni kolon yok) ve açık kalan seçenek ayrı yazıldı. 15.10/7'deki seçenekler kullanıcının belirlediği yöne göre yeniden yazıldı: değerlendirilen tek seçenek kaynak semantiği uyarısıyla gösterim. Önceki "değerlendirilemez sayılması" seçeneği listeden çıkarıldı. |
 
 **v1.5 → v1.6 değişiklikleri:**
 
