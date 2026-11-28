@@ -11,6 +11,13 @@ KafkaGate
     en fazla kafka_reconnect_sec'te bir yapılır. Aynı anda yalnızca bir deneme yapılır; deneme sürerken
     başka bir worker beklemez, Kafka'sız devam eder (kayıt diskte kalır, teslimat failed olur, replay'e kalır).
     Kafka yeniden erişilebilir olunca on_recovered çağrılır (otomatik replay uyandırılır).
+
+    İki ayrı durum tutulur:
+      available    son ensure_topics() denemesinin sonucu (bağlantı / topic kontrolü). Producer bir kez
+                   oluştuktan sonra bağlantı koparsa librdkafka kendisi yeniden bağlanır; bu alan değişmez.
+      delivery_ok  son Kafka teslimatının sonucu (collector işi veya replay). Çalışma sırasındaki kesintiyi
+                   gösteren tek alan budur; otomatik replay buna göre ertelenir.
+    İkisinden biri değişince on_change çağrılır (status dosyası güncellenir).
 """
 
 from __future__ import annotations
@@ -97,11 +104,13 @@ class KafkaGate:
     def __init__(self, reconnect_sec: float, clock: SystemClock | None = None,
                  on_recovered: Callable[[str], None] | None = None,
                  on_delivery_failed: Callable[[str], None] | None = None,
-                 reminder_interval_sec: float = REMINDER_INTERVAL_SEC) -> None:
+                 reminder_interval_sec: float = REMINDER_INTERVAL_SEC,
+                 on_change: Callable[[], None] | None = None) -> None:
         self.reconnect_sec = reconnect_sec
         self.clock = clock or SystemClock()
         self.on_recovered = on_recovered or (lambda reason: None)
         self.on_delivery_failed = on_delivery_failed or (lambda reason: None)
+        self.on_change = on_change or (lambda: None)
         self.reminder_interval_sec = reminder_interval_sec
         self._probe_lock = threading.Lock()
         self._lock = threading.Lock()
@@ -139,9 +148,16 @@ class KafkaGate:
         finally:
             self._probe_lock.release()
 
+    def _notify_change(self) -> None:
+        try:
+            self.on_change()
+        except Exception:
+            log.exception("Kafka durum değişikliği bildirilemedi")
+
     def _set_available(self, ok: bool, error: str | None, who: str) -> None:
         recovered = False
         with self._lock:
+            before = (self.available, self.delivery_ok)
             previous = self.available
             self.available = ok
             now = self.clock.monotonic()
@@ -168,6 +184,9 @@ class KafkaGate:
                 elif self._last_down_log is None or now - self._last_down_log >= self.reminder_interval_sec:
                     log.error("Kafka hâlâ erişilemiyor (%d deneme): %s", self.probes, error)
                     self._last_down_log = now
+            changed = before != (self.available, self.delivery_ok)
+        if changed:
+            self._notify_change()
         if recovered:
             self.on_recovered("kafka_recovered")
 
@@ -180,7 +199,6 @@ class KafkaGate:
             previous = self.delivery_ok
             if kafka_status == KAFKA_DELIVERED:
                 self.delivery_ok = True
-                self.available = True
                 if previous is False:
                     log.info("Kafka teslimatı yeniden başarılı (%s)", who)
                     recovered = True
@@ -189,6 +207,9 @@ class KafkaGate:
                 failed = True
                 if previous is not False:
                     log.error("Kafka teslimatı başarısız (%s): %s. Kayıt diskte; otomatik replay'e kaldı.", who, error)
+            changed = previous != self.delivery_ok
+        if changed:
+            self._notify_change()
         if failed:
             self.on_delivery_failed("delivery_failed")
         if recovered:

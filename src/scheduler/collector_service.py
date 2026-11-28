@@ -198,7 +198,12 @@ class JobIdTracker:
 
 
 class ServiceStatus:
-    """İş parçacığı güvenli durum; her değişiklikten sonra logs/status/collector.json atomik yazılır."""
+    """İş parçacığı güvenli durum; her değişiklikten sonra logs/status/collector.json atomik yazılır.
+
+    Bütün yazımlar tek kilit altında, o anki tam durumdan (bütün işler + bölümler) üretilir; bir worker'ın
+    yazımı diğerlerinin bilgisini silmez. live_sections'taki bölümler (kafka, disk) her yazımda kaynağından
+    yeniden okunur; böylece dosya eski bir anlık görüntü taşımaz.
+    """
 
     def __init__(self, logs_dir: Path, clock: SystemClock,
                  writer: Callable[..., Any] = write_status) -> None:
@@ -208,6 +213,7 @@ class ServiceStatus:
         self._lock = threading.Lock()
         self.jobs: dict[str, JobStatus] = {}
         self.sections: dict[str, Any] = {}
+        self.live_sections: dict[str, Callable[[], Any]] = {}
         self.daily: dict[date, dict[str, Counter]] = {}
         self.write_errors = 0
 
@@ -232,7 +238,13 @@ class ServiceStatus:
     def write(self) -> None:
         with self._lock:
             jobs = {name: replace(job) for name, job in self.jobs.items()}
-            extra = json.loads(json.dumps(self.sections, default=str))
+            sections = dict(self.sections)
+            for key, provider in self.live_sections.items():
+                try:
+                    sections[key] = provider()
+                except Exception:
+                    log.exception("Status bölümü okunamadı: %s", key)
+            extra = json.loads(json.dumps(sections, default=str))
             try:
                 self._writer(self.logs_dir, COMPONENT_COLLECTOR, self.clock.utc_now(), jobs, extra)
             except Exception as exc:
@@ -503,7 +515,9 @@ class CollectorService:
         self.replay_publisher = replay_publisher
         self.replay: ReplayCoordinator | None = None
         self.gate = KafkaGate(config.kafka_reconnect_sec, self.clock,
-                              on_recovered=self._on_kafka_recovered, on_delivery_failed=self._on_delivery_failed)
+                              on_recovered=self._on_kafka_recovered, on_delivery_failed=self._on_delivery_failed,
+                              on_change=self.status.write)
+        self.status.live_sections.update(kafka=self.gate.snapshot, disk=self.disk_guard.snapshot)
         if kafka_enabled and replay_publisher is not None:
             self.replay = ReplayCoordinator(
                 RawStorage(self.raw_dir), replay_publisher, self.gate, self.inflight,
@@ -520,15 +534,13 @@ class CollectorService:
     def _on_kafka_recovered(self, reason: str) -> None:
         if self.replay is not None:
             self.replay.wake(reason)
-        self.status.set_section("kafka", self.gate.snapshot(), write=False)
 
     def _on_delivery_failed(self, reason: str) -> None:
         if self.replay is not None:
             self.replay.request(reason)
 
     def _on_replay_run(self, run: ReplayRun) -> None:
-        self.status.set_section("replay", run.to_dict(), write=False)
-        self.status.set_section("kafka", self.gate.snapshot())
+        self.status.set_section("replay", run.to_dict())
 
     def request_stop(self, reason: str) -> None:
         if not self.stop_event.is_set():
@@ -601,9 +613,7 @@ class CollectorService:
         self._build_workers()
         if self.kafka_enabled:
             self._connect_kafka()
-        self.status.set_section("service", self._service_section("running", started_at), write=False)
-        self.status.set_section("disk", self.disk_guard.snapshot(), write=False)
-        self.status.set_section("kafka", self.gate.snapshot())
+        self.status.set_section("service", self._service_section("running", started_at))
 
         if self.replay is not None:
             self.threads.append(threading.Thread(target=self.replay.run_forever, name="auto-replay", daemon=True))
@@ -639,7 +649,6 @@ class CollectorService:
                                  worker.spec.name)
             if current.monotonic - last_heartbeat >= self.heartbeat_sec:
                 last_heartbeat = current.monotonic
-                self.status.set_section("disk", self.disk_guard.snapshot(), write=False)
                 self.status.set_section("service", self._service_section("running", started_at))
             if run_for_sec is not None and current.monotonic - start_mono >= run_for_sec:
                 self.request_stop(f"run_for_sec={run_for_sec:g}")
@@ -655,8 +664,6 @@ class CollectorService:
         close_publisher("replay", self.replay_publisher)
         for day, counters in self.status.pop_days(None):
             log_daily_summary(day, counters, partial=True)
-        self.status.set_section("disk", self.disk_guard.snapshot(), write=False)
-        self.status.set_section("kafka", self.gate.snapshot(), write=False)
         self.status.set_section("service", {**self._service_section("stopped", started_at),
                                             "stopped_at": format_utc(self.clock.utc_now())})
         log.info("Collector servisi durdu (%s); çalışma süresi %s", self.stop_reason,
@@ -705,10 +712,50 @@ def production_resources(sources_config: SourcesConfig, settings: Settings,
     return make
 
 
-def install_signal_handlers(service: CollectorService,
-                            force_exit: Callable[[int], None] = os._exit) -> tuple[Callable, Callable[[], None]]:
+SERVICE_LOGGER_LEVELS = {
+    # Collector'ın çekim başına INFO satırları yerine tek yapılandırılmış satır (gbfs.scheduler.job) yazılır.
+    "gbfs.collector": logging.WARNING,
+    # librdkafka bağlantı kopukluğunda dakikada onlarca INFO "FAIL" satırı üretir (8.4: ~70/dk). Servis Kafka
+    # durum değişikliklerini kendi loglarıyla (gbfs.scheduler) bildirir; librdkafka'nın WARNING/ERROR satırları kalır.
+    "gbfs.kafka.librdkafka": logging.WARNING,
+}
+
+
+def configure_service_loggers() -> None:
+    """Yalnızca collector servisi modunda çağrılır; tek seferlik collector ve replay CLI'si etkilenmez."""
+    for name, level in SERVICE_LOGGER_LEVELS.items():
+        logging.getLogger(name).setLevel(level)
+
+
+def enable_console_ctrl_c() -> bool:
+    """Windows: bu süreçte Ctrl+C işlemeyi açar (SetConsoleCtrlHandler(NULL, FALSE)).
+
+    "Ctrl+C yok say" bayrağı süreç başınadır ve alt süreçlere aktarılır: CREATE_NEW_PROCESS_GROUP ile veya
+    bayrağı açık bir kabuktan (ör. arka plan kabuğu) başlatılan süreç, Python SIGINT işleyicisi kurulu olsa
+    da Ctrl+C almaz (8.4'te gözlendi; Ctrl+Break bayraktan etkilenmez). Çağrı yalnızca bu sürecin bayrağını
+    değiştirir; konsol yoksa (ör. Görev Zamanlayıcı) etkisizdir. True: çağrı başarılı.
+    """
+    import ctypes
+
+    return bool(ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False))
+
+
+def install_signal_handlers(service: CollectorService, force_exit: Callable[[int], None] = os._exit,
+                            platform: str | None = None,
+                            enable_ctrl_c: Callable[[], bool] = enable_console_ctrl_c,
+                            ) -> tuple[Callable, Callable[[], None]]:
     """İlk Ctrl+C (SIGINT/SIGBREAK/SIGTERM) kontrollü kapanış ister; ikincisi hemen çıkar (kilit kendiliğinden kalkar,
-    yarım kalan kayıtlar pending kalır ve bir sonraki açılıştaki replay taramasına kalır)."""
+    yarım kalan kayıtlar pending kalır ve bir sonraki açılıştaki replay taramasına kalır).
+
+    Windows'ta ayrıca bu sürecin devraldığı "Ctrl+C yok say" bayrağı kapatılır (enable_console_ctrl_c).
+    Diğer platformlarda yalnızca sinyal işleyicileri kurulur.
+    """
+    if (platform or sys.platform) == "win32":
+        try:
+            if not enable_ctrl_c():
+                log.warning("Windows Ctrl+C işleme açılamadı; Ctrl+Break ile durdurulabilir")
+        except Exception:
+            log.exception("Windows Ctrl+C işleme açılamadı; Ctrl+Break ile durdurulabilir")
     received = {"count": 0}
 
     def handler(signum, frame) -> None:
@@ -771,9 +818,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_CONFIG
     try:
         configure_daily_logging(settings.logs_dir, LOG_PREFIX, scheduler.log_retention_days)
-        # Collector'ın çekim başına INFO satırları yerine tek yapılandırılmış satır (gbfs.scheduler.job) yazılır;
-        # collector uyarı ve hataları görünmeye devam eder.
-        logging.getLogger("gbfs.collector").setLevel(logging.WARNING)
+        configure_service_loggers()
         replay_publisher = None
         if connection is not None:
             replay_publisher = RawFeedPublisher(settings.kafka,

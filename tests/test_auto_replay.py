@@ -259,7 +259,12 @@ def test_auto_attempts_are_capped_per_record(config_dir, tmp_path, caplog):
     [outcome] = collect_records(config_dir, storage, n=1, kafka_down=True)
     producer = FakeProducer(deliver=False)
     coord = coordinator(config_dir, storage, producer=producer, max_auto_attempts=3)
-    runs = [coord.run_once("test") for _ in range(5)]
+    runs = []
+    for _ in range(5):
+        # Kafka sağlam (collector teslimatları başarılı), yalnızca bu kayıt teslim edilemiyor. Görev 4.1'den beri
+        # başarısız replay kapıya bildirilir ve sonraki çalışmayı erteler; sınır bu durumda devreye girer.
+        coord.gate.report_delivery("ss/alpha", KAFKA_DELIVERED, None)
+        runs.append(coord.run_once("test"))
     assert [r.failed for r in runs] == [1, 1, 1, 0, 0]
     assert [r.skipped["capped"] for r in runs] == [0, 0, 0, 1, 1]
     assert len(producer.messages) == 3

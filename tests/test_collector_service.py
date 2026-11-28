@@ -611,7 +611,8 @@ def test_main_runs_and_stops_with_no_kafka(service_config, monkeypatch):
             if handler not in before:
                 root_logger.removeHandler(handler)
                 handler.close()
-        logging.getLogger("gbfs.collector").setLevel(logging.NOTSET)
+        for name in cs.SERVICE_LOGGER_LEVELS:
+            logging.getLogger(name).setLevel(logging.NOTSET)
     logs = service_config / "logs"
     names = sorted(p.name for p in logs.iterdir())
     assert any(n.startswith("collector_service-") and n.endswith(".log") for n in names)
