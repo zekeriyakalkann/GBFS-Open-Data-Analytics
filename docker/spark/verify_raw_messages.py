@@ -6,11 +6,18 @@
 
 Kafka batch sorgusu ile okunur (earliest → latest); offset commit edilmez, hiçbir şey yazılmaz.
 Karşılaştırma (topic, partition, offset) anahtarıyla yapılır: value baytları, key, timestamp ve header'lar.
+
+Mükerrerler (sözleşme 12.8): ham katmanda tekil anahtar (topic, partition, offset)'tir. Aynı collection_id'nin
+birden fazla offset'te bulunması (at-least-once teslimat, replay) hata değildir; yalnızca aynı collection_id'nin
+farklı içerikle (farklı value_sha256) gelmesi veya collection_id'nin eksik olması hatadır.
 """
 
 from __future__ import annotations
 
 import sys
+from collections import Counter, defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
@@ -27,11 +34,60 @@ def check(name: str, ok: bool, info: str = "") -> None:
     print(f"[{'OK  ' if ok else 'HATA'}] {name}" + (f" — {info}" if info else ""), flush=True)
 
 
+def duplicate_offsets(keys: Iterable[tuple]) -> dict[tuple, int]:
+    """Birden fazla satırda geçen (topic, partition, offset) anahtarları ve tekrar sayıları (sözleşme 12.8)."""
+    return {key: n for key, n in Counter(tuple(k) for k in keys).items() if n > 1}
+
+
+@dataclass
+class CollectionIdReport:
+    """Raw Message Layer'daki collection_id'lerin sözleşme 12.8'e göre durumu."""
+
+    rows: int = 0
+    missing: int = 0                                                  # collection_id'si olmayan satır
+    unique_ids: int = 0
+    repeated: dict[str, int] = field(default_factory=dict)            # aynı içerikli tekrar: cid -> satır sayısı
+    conflicts: dict[str, list[str]] = field(default_factory=dict)     # farklı içerik: cid -> SHA-256 değerleri
+
+    @property
+    def ok(self) -> bool:
+        return self.missing == 0 and not self.conflicts
+
+    def describe(self) -> str:
+        repeated = ", ".join(f"{cid} ×{n}" for cid, n in sorted(self.repeated.items())) or "-"
+        conflicts = ", ".join(f"{cid}: {shas}" for cid, shas in sorted(self.conflicts.items())) or "-"
+        return (f"{self.rows} kayıt, {self.unique_ids} benzersiz collection_id; aynı içerikli tekrar "
+                f"{len(self.repeated)} ({repeated}); farklı içerik {len(self.conflicts)} ({conflicts}); "
+                f"collection_id'siz {self.missing}")
+
+
+def collection_id_report(rows: Iterable[tuple[str | None, str | None]]) -> CollectionIdReport:
+    """rows: her ham satır için (collection_id, value_sha256).
+
+    Aynı collection_id + aynı SHA-256: sözleşmeye uygun tekrar (repeated). Aynı collection_id + farklı SHA-256:
+    çelişki (conflicts). collection_id'si olmayan satır: eksik (missing).
+    """
+    report = CollectionIdReport()
+    counts: Counter = Counter()
+    shas: dict[str, set] = defaultdict(set)
+    for collection_id, sha in rows:
+        report.rows += 1
+        if collection_id is None:
+            report.missing += 1
+            continue
+        counts[collection_id] += 1
+        shas[collection_id].add(sha)
+    report.unique_ids = len(counts)
+    report.repeated = {cid: n for cid, n in counts.items() if n > 1 and len(shas[cid]) == 1}
+    report.conflicts = {cid: sorted(str(s) for s in values) for cid, values in shas.items() if len(values) > 1}
+    return report
+
+
 def main() -> int:
     spark = SparkSession.builder.appName("gbfs-verify-raw-messages") \
         .config("spark.sql.session.timeZone", "UTC").getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
-    all_ids = []
+    all_ids: list[tuple[str | None, str | None]] = []
     for feed, topic in FEEDS.items():
         path = f"{PROJECT}/data/processed/raw_messages/{feed}"
         parquet = spark.read.parquet(path)  # _spark_metadata günlüğündeki dosyalar
@@ -42,7 +98,9 @@ def main() -> int:
         n_parquet, n_kafka = parquet.count(), kafka.count()
         check(f"{feed}: satır sayısı = Kafka mesaj sayısı", n_parquet == n_kafka, f"Parquet {n_parquet}, Kafka {n_kafka}")
         key = ["topic", "partition", "offset"]
-        check(f"{feed}: (topic, partition, offset) benzersiz", parquet.select(*key).distinct().count() == n_parquet)
+        dup_offsets = duplicate_offsets(tuple(r) for r in parquet.select(*key).collect())
+        check(f"{feed}: (topic, partition, offset) benzersiz (sözleşme 12.8 tekil anahtarı)", not dup_offsets,
+              f"tekrar eden {dup_offsets}" if dup_offsets else "")
         joined = p.join(k, on=key, how="full_outer")
         cmp = joined.select(
             *key,
@@ -84,9 +142,10 @@ def main() -> int:
         types = {f.name: f.dataType for f in parquet.schema.fields}
         check(f"{feed}: value BINARY, headers ARRAY<STRUCT<key,value BINARY>>",
               types["value"] == T.BinaryType() and types["headers"] == kafka.schema["headers"].dataType)
-        all_ids += [r[0] for r in parquet.select("collection_id").collect()]
-    check("collection_id'ler kaybolmamış ve benzersiz", len(all_ids) == len(set(all_ids)) and None not in all_ids,
-          f"{len(all_ids)} kayıt, {len(set(all_ids))} benzersiz")
+        all_ids += [(r[0], r[1]) for r in parquet.select("collection_id", "value_sha256").collect()]
+    report = collection_id_report(all_ids)
+    check("collection_id'ler kaybolmamış; aynı collection_id'li tekrarlar aynı içerikte (sözleşme 12.8)",
+          report.ok, report.describe())
     spark.stop()
     print(f"SONUÇ: {sum(results)}/{len(results)} kontrol geçti")
     return 0 if all(results) else 1
