@@ -150,6 +150,12 @@ class JobStatus:
     consecutive_failures: int = 0
     skipped_slots_total: int = 0
     last_error: str | None = None
+    next_scheduled_at: datetime | None = None
+    runs_total: int = 0
+    failures_total: int = 0
+    disk_skipped_total: int = 0
+    last_duration_ms: int | None = None
+    last_kafka_status: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)

@@ -182,6 +182,20 @@ class Collector:
         summary.finished_at = utc_now()
         return summary
 
+    def collect_one(self, source: Source, feed_name: str) -> FetchOutcome:
+        """Tek bir (kaynak, besleme) çekimi; run_once'taki adımların aynısı, tek kayıt için.
+
+        Çekim -> disk (data/raw) -> publisher varsa Kafka gönderimi, flush ve kafka_delivery güncellemesi.
+        Sürekli toplama servisi (src/scheduler/collector_service.py) kullanır. flush() bekleyen bütün
+        sonuçları döndürdüğü için bir publisher aynı anda yalnızca bir Collector tarafından kullanılmalıdır.
+        """
+        if feed_name not in COLLECTED_FEEDS:
+            raise ValueError(f"Toplanmayan besleme: {feed_name!r} ({', '.join(COLLECTED_FEEDS)})")
+        outcome = self._collect_feed(source, feed_name)
+        if self.publisher is not None:
+            outcome = self._apply_deliveries([outcome])[0]
+        return outcome
+
     def _publish(self, metadata: CollectionMetadata, content: bytes, body_path: Path) -> None:
         raw_file = body_path.relative_to(self.storage.raw_dir).as_posix()
         try:
