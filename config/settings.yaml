@@ -40,6 +40,19 @@ kafka:
   message_max_bytes: 5242880           # 5 MiB
   delivery_timeout_ms: 30000
 
+scheduler:
+  # Sürekli çalışma (Gün 8 tasarımı). Toplama aralıkları collection bölümündedir; burada tekrarlanmaz.
+  # Bu bölümü yalnızca zamanlayıcı servisleri okur (config_loader.load_scheduler_settings).
+  # Tek seferlik collector ve replay komutları bu bölüme bağlı değildir. Bütün anahtarlar zorunludur.
+  spark_interval_sec: 300          # Spark (raw -> SI -> SS) döngüsü, sabit oranlı slot
+  spark_step_timeout_sec: 900      # tek bir spark-submit adımı için üst süre
+  si_failure_retry_sec: 900        # başarısız station_information çekiminin yeniden denenmesi
+  kafka_reconnect_sec: 60          # Kafka kullanılamazken yeniden bağlanma denemesi aralığı
+  replay_interval_sec: 900         # teslim edilemeyen kayıt varsa otomatik replay kontrolü
+  replay_min_age_sec: 300          # otomatik replay bundan yeni pending kayıtları atlar
+  min_free_disk_gb: 20             # boş disk bu değerin altındaysa toplama durur (GiB = 1024^3 bayt)
+  log_retention_days: 14           # günlük log dosyaları (bugün dahil) bu kadar gün saklanır
+
 quality:
   # Sözleşme 8.2: last_reported kalite bayrağı eşikleri
   min_valid_epoch: 946684800     # 2000-01-01T00:00:00Z

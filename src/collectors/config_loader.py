@@ -129,6 +129,24 @@ class Settings:
         }[feed_name]
 
 
+@dataclass(frozen=True)
+class SchedulerSettings:
+    """settings.yaml scheduler bölümü. Yalnızca zamanlayıcı servisleri okur (load_scheduler_settings)."""
+
+    spark_interval_sec: int
+    spark_step_timeout_sec: int
+    si_failure_retry_sec: int
+    kafka_reconnect_sec: int
+    replay_interval_sec: int
+    replay_min_age_sec: int
+    min_free_disk_gb: float
+    log_retention_days: int
+
+    @property
+    def min_free_disk_bytes(self) -> int:
+        return int(self.min_free_disk_gb * 1024**3)
+
+
 # --------------------------------------------------------------------------- yardımcılar
 
 
@@ -266,6 +284,49 @@ def load_settings(path: Path | str = DEFAULT_SETTINGS_PATH, project_root: Path |
         quality=dict(quality),
         paths=paths,
     )
+
+
+SCHEDULER_INT_KEYS = (
+    "spark_interval_sec",
+    "spark_step_timeout_sec",
+    "si_failure_retry_sec",
+    "kafka_reconnect_sec",
+    "replay_interval_sec",
+    "replay_min_age_sec",
+    "log_retention_days",
+)
+
+
+def load_scheduler_settings(path: Path | str = DEFAULT_SETTINGS_PATH) -> SchedulerSettings:
+    """settings.yaml scheduler bölümünü okur ve doğrular. Bütün anahtarlar zorunludur; kodda varsayılan yoktur.
+
+    load_settings() bu bölümü okumaz: tek seferlik collector ve replay komutları zamanlayıcı ayarlarına
+    bağlı değildir. Bölümler arası iki kural da burada doğrulanır:
+      - si_failure_retry_sec < collection.station_information_interval_sec
+      - replay_min_age_sec > kafka.delivery_timeout_ms (sn): teslim sonucu henüz yazılmamış olabilecek
+        pending kayıtlar otomatik replay tarafından ikinci kez gönderilmesin.
+    """
+    data = _load_yaml(Path(path))
+    where = "settings.yaml: scheduler"
+    scheduler = _require(data, "scheduler", "settings.yaml")
+    if not isinstance(scheduler, Mapping):
+        raise ConfigError(f"{where}: sözlük (mapping) olmalı.")
+    values: dict[str, Any] = {key: _require_positive_number(scheduler, key, where, integer=True)
+                              for key in SCHEDULER_INT_KEYS}
+    values["min_free_disk_gb"] = _require_positive_number(scheduler, "min_free_disk_gb", where, integer=False)
+
+    collection = _require(data, "collection", "settings.yaml")
+    si_interval = _require_positive_number(collection, "station_information_interval_sec",
+                                           "settings.yaml: collection", integer=True)
+    if values["si_failure_retry_sec"] >= si_interval:
+        raise ConfigError(f"{where}.si_failure_retry_sec ({values['si_failure_retry_sec']}) "
+                          f"collection.station_information_interval_sec ({si_interval}) değerinden küçük olmalı.")
+
+    delivery_timeout_ms = _load_kafka_settings(_require(data, "kafka", "settings.yaml")).delivery_timeout_ms
+    if values["replay_min_age_sec"] * 1000 <= delivery_timeout_ms:
+        raise ConfigError(f"{where}.replay_min_age_sec ({values['replay_min_age_sec']} sn) "
+                          f"kafka.delivery_timeout_ms ({delivery_timeout_ms} ms) süresinden uzun olmalı.")
+    return SchedulerSettings(**values)
 
 
 def _load_kafka_settings(kafka: Any) -> KafkaSettings:
