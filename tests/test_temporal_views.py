@@ -293,3 +293,214 @@ def test_views_do_not_modify_parquet_files(tmp_path):
 
 def test_default_processed_dir_comes_from_settings():
     assert default_processed_dir() == PROJECT_ROOT / "data" / "processed"
+
+
+# ------------------------------------------------------------------ ölçeklenebilir doğrulama (Gün 10.3)
+
+def two_day_world() -> tuple[list, list, list, list]:
+    """İki collected_date bölümü, iki sistem, birden çok SI görüntüsü ve geç gelen erken SI kopyası."""
+    raw_si = [raw("s1", "A", "08:00:00", "08:00:05", "a1", 0), raw("s2", "A", "10:00:00", "10:05:00", "a2", 1),
+              raw("s2e", "A", "10:00:00", "10:01:00", "a2", 2), raw("b1", "B", "07:00:00", "07:00:00", "b1", 3)]
+    si = ([si_row("A", st, "08:00:00", "s1", "08:00:05", capacity=5) for st in "123"]
+          + [si_row("A", st, "10:00:00", "s2", "10:05:00", capacity=6) for st in "12"]
+          + [si_row("B", "1", "07:00:00", "b1", "07:00:00", capacity=None)])
+    raw_ss, ss = [], []
+    for n, (day, hhmmss, system_id) in enumerate((d, t, s) for d in ("2026-11-26", "2026-11-27")
+                                                  for t in ("07:30:00", "10:02:00") for s in "AB"):
+        at = datetime.fromisoformat(f"{day}T{hhmmss}").replace(tzinfo=timezone.utc)
+        raw_ss.append(dict(raw(f"t{n}", system_id, hhmmss, hhmmss, f"ss{n}", n), source_last_updated=at, collected_at=at))
+        ss += [dict(ss_row(system_id, st, hhmmss, f"t{n}", hhmmss, bikes=n, docks=None if st == "3" else 2),
+                    source_last_updated=at, collected_at=at) for st in "123"]
+    return raw_si, raw_ss, si, ss
+
+
+def failed_names(checks) -> list[str]:
+    return [c.name for c in checks if not c.ok]
+
+
+def asof_view_with(select_suffix: str = "", join: str | None = None) -> str:
+    """Bozuk bir ASOF görünümü (testler için). join verilmezse görünümün kendi ASOF eşleşmesi kullanılır."""
+    join = join or ("ASOF LEFT JOIN station_information_effective si ON ss.system_id = si.system_id "
+                    "AND ss.station_id = si.station_id AND ss.effective_collected_at >= si.effective_collected_at")
+    return f"""CREATE OR REPLACE VIEW {ASOF_VIEW} AS SELECT * {select_suffix} FROM (
+        SELECT ss.*, si.collection_id AS si_collection_id, si.source_last_updated AS si_source_last_updated,
+               si.effective_collected_at AS si_effective_collected_at, si.name, si.lat, si.lon, si.capacity,
+               si.station_id IS NOT NULL AS si_matched,
+               CASE WHEN si.station_id IS NULL OR si.capacity IS NULL OR ss.num_docks_available IS NULL THEN NULL
+                    ELSE CAST(ss.num_bikes_available AS BIGINT) + ss.num_docks_available > si.capacity
+               END AS capacity_exceeded
+        FROM station_status_effective ss {join})"""
+
+
+def test_verify_multi_partition_world_passes_and_reports_partitions(tmp_path):
+    con = build(tmp_path, *two_day_world())
+    checks = verify.run(con, list(verify.STAGES), buckets=3)
+    assert failed_names(checks) == []
+    info = {c.name: c.info for c in checks}
+    assert "2 bölüm, kapsanan 24/24" in info["asof: satır sayısı = Station Status satır sayısı"]
+    assert "2 bölüm, kapsanan 24/24" in info[
+        "station_status: işlenmiş kolonlar değişmeden taşınmış (fiziksel collected_at dahil)"]
+
+
+@pytest.mark.parametrize("buckets", [1, 2, 7])
+def test_bucket_count_does_not_change_results(tmp_path, buckets):
+    con = build(tmp_path, *two_day_world())
+    assert [(c.name, c.ok, c.info) for c in verify.run(con, list(verify.STAGES), buckets=buckets)] == \
+        [(c.name, c.ok, c.info) for c in verify.run(con, list(verify.STAGES), buckets=1)]
+
+
+def test_verify_detects_changed_value_in_second_partition_and_names_it(tmp_path):
+    con = build(tmp_path, *two_day_world())
+    con.execute(asof_view_with("REPLACE (CASE WHEN collection_id = 't5' AND station_id = '1' "
+                               "THEN num_bikes_available + 1 ELSE num_bikes_available END AS num_bikes_available)"))
+    checks = {c.name: c for c in verify.check_asof(con, buckets=2)}
+    preserved = checks["asof: SS satırları birebir korunmuş (silinen/çoğalan/değişen yok)"]
+    assert not preserved.ok
+    assert preserved.info.startswith("eksik 1, fazla 1") and "2026-11-27: eksik 1, fazla 1" in preserved.info
+    assert "2026-11-26" not in preserved.info
+
+
+def test_verify_detects_duplicated_rows_per_partition(tmp_path):
+    con = build(tmp_path, *two_day_world())
+    con.execute(asof_view_with().replace("FROM station_status_effective ss",
+                                         "FROM (SELECT * FROM station_status_effective UNION ALL SELECT * FROM "
+                                         "station_status_effective WHERE collection_id = 't1') ss"))
+    failed = failed_names(verify.check_asof(con, buckets=2))
+    assert "asof: satır sayısı = Station Status satır sayısı" in failed
+    assert "asof: SS satırları birebir korunmuş (silinen/çoğalan/değişen yok)" in failed
+
+
+def test_verify_detects_match_with_older_si_snapshot(tmp_path):
+    # Her istasyon her zaman ilk SI görüntüsüyle eşleşir: gelecek ihlali yok ama MAX'tan farklı.
+    con = build(tmp_path, *two_day_world())
+    con.execute(asof_view_with(join="LEFT JOIN (SELECT * FROM station_information_effective QUALIFY row_number() "
+                                    "OVER (PARTITION BY system_id, station_id ORDER BY effective_collected_at) = 1) si "
+                                    "ON ss.system_id = si.system_id AND ss.station_id = si.station_id "
+                                    "AND ss.effective_collected_at >= si.effective_collected_at"))
+    assert failed_names(verify.check_asof(con, buckets=2)) == ["asof: eşleşen SI zamanı bağımsız hesapla aynı (ASOF'suz MAX)"]
+
+
+def test_verify_detects_duplicate_station_key_across_partitions(tmp_path):
+    # Aynı (system_id, station_id, source_last_updated) iki farklı collected_date bölümünde: kovalarda yakalanır.
+    raw_si, raw_ss, si, ss = two_day_world()
+    ss.append(dict(ss[0], collected_at=datetime(2026, 11, 27, 7, 30, tzinfo=timezone.utc)))
+    con = build(tmp_path, raw_si, raw_ss, si, ss)
+    failed = failed_names(verify.check_effective(con, "station_status", buckets=4))
+    assert ("station_status: (system_id, station_id, source_last_updated) benzersiz; mükerrer ham kopyalar "
+            "satır çoğaltmıyor") in failed
+
+
+def test_stage_error_is_reported_as_failed_check(tmp_path, monkeypatch):
+    con = build(tmp_path, *simple_world())
+
+    def out_of_memory(con, buckets):
+        raise duckdb.OutOfMemoryException("Out of Memory Error: could not allocate block")
+
+    monkeypatch.setitem(verify.STAGES, "asof", out_of_memory)
+    checks = verify.run(con, list(verify.STAGES))
+    assert failed_names(checks) == ["asof: aşama tamamlanamadı"]
+    assert "OutOfMemoryException" in checks[-1].info
+
+
+def test_main_fails_when_a_stage_cannot_complete(tmp_path, monkeypatch, capsys):
+    build(tmp_path, *simple_world())
+    monkeypatch.setitem(verify.STAGES, "asof", lambda con, buckets: (_ for _ in ()).throw(duckdb.OutOfMemoryException("oom")))
+    assert verify.main(["--processed-dir", str(tmp_path / "processed"), "--temp-dir", str(tmp_path)]) == 1
+    assert "[HATA] asof: aşama tamamlanamadı" in capsys.readouterr().out
+
+
+def test_configure_resources_sets_limits(tmp_path):
+    con = duckdb.connect(":memory:")
+    verify.configure_resources(con, "300MB", 2, tmp_path / "spill", "1GB")
+    limit, threads, temp, order = con.execute(
+        "SELECT current_setting('memory_limit'), current_setting('threads'), current_setting('temp_directory'), "
+        "current_setting('preserve_insertion_order')").fetchone()
+    assert limit.replace(" ", "") in ("286.1MiB", "300.0MB", "300MB") and threads == 2 and not order
+    assert Path(temp) == tmp_path / "spill"
+
+
+def test_main_uses_private_spill_dir_and_removes_it(tmp_path, capsys):
+    build(tmp_path, *two_day_world())
+    parent = tmp_path / "spill-parent"
+    parent.mkdir()
+    code = verify.main(["--processed-dir", str(tmp_path / "processed"), "--temp-dir", str(parent),
+                        "--memory-limit", "256MB", "--threads", "2", "--buckets", "3"])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "memory_limit 256MB, threads 2" in out and "SONUÇ: 29/29 kontrol geçti" in out
+    assert list(parent.iterdir()) == []          # taşma dizini silindi
+
+
+def write_volume_world(processed: Path, systems: int = 2, snapshots: int = 400, stations: int = 120) -> int:
+    """Doğrudan DuckDB SQL'iyle üretilen büyük sentetik katmanlar; Python'da satır tutulmaz. SS satır sayısını döndürür."""
+    con = duckdb.connect(":memory:")
+    con.execute("SET TimeZone = 'UTC'")
+    start = "TIMESTAMPTZ '2026-11-26 00:00:00+00'"
+    snap = f"""SELECT 'S' || s AS system_id, i, {start} + INTERVAL (i * 600) SECOND AS slu
+               FROM range({systems}) a(s), range({snapshots}) b(i)"""
+    targets = {
+        "raw_messages/station_status": f"""SELECT 't' AS topic, 0 AS partition, i * {systems} + s AS "offset",
+                'ss-' || system_id || '-' || i AS collection_id, system_id, slu AS source_last_updated,
+                slu + INTERVAL 5 SECOND AS collected_at, sha256(system_id || i) AS value_sha256, true AS sha256_valid
+            FROM ({snap}) JOIN range({systems}) c(s) ON system_id = 'S' || s""",
+        "station_status": f"""SELECT system_id, 'st' || k AS station_id, 'ss-' || system_id || '-' || i AS collection_id,
+                (i + k) % 20 AS num_bikes_available, CASE WHEN k % 9 = 0 THEN NULL ELSE k % 15 END AS num_docks_available,
+                slu AS source_last_updated, slu + INTERVAL 5 SECOND AS collected_at
+            FROM ({snap}), range({stations}) d(k)""",
+        "raw_messages/station_information": f"""SELECT 't' AS topic, 0 AS partition, s * 10 + j AS "offset",
+                'si-' || s || '-' || j AS collection_id, 'S' || s AS system_id,
+                {start} + INTERVAL (j * 86400 - 3600) SECOND AS source_last_updated,
+                {start} + INTERVAL (j * 86400 - 3600) SECOND AS collected_at, sha256('si' || s || j) AS value_sha256,
+                true AS sha256_valid FROM range({systems}) a(s), range(2) b(j)""",
+        "station_information": f"""SELECT 'S' || s AS system_id, 'st' || k AS station_id, 'n' || k AS name, 1.0 AS lat,
+                2.0 AS lon, CASE WHEN k % 11 = 0 THEN NULL ELSE 25 END AS capacity,
+                {start} + INTERVAL (j * 86400 - 3600) SECOND AS source_last_updated, 'si-' || s || '-' || j AS collection_id,
+                {start} + INTERVAL (j * 86400 - 3600) SECOND AS collected_at
+            FROM range({systems}) a(s), range(2) b(j), range({stations} - j * 5) d(k)""",
+    }
+    for sub, sql in targets.items():
+        target = processed / sub
+        target.mkdir(parents=True, exist_ok=True)
+        con.execute(f"COPY (SELECT *, CAST(timezone('UTC', collected_at) AS DATE) AS collected_date FROM ({sql})) "
+                    f"TO '{target.as_posix()}' (FORMAT parquet, PARTITION_BY (collected_date), OVERWRITE_OR_IGNORE)")
+    con.close()
+    return systems * snapshots * stations
+
+
+class CountingConnection:
+    """DuckDB bağlantısı vekili: her fetch çağrısında Python'a gelen satır sayısını kaydeder."""
+
+    def __init__(self, con: duckdb.DuckDBPyConnection) -> None:
+        self.con, self.fetched = con, []
+
+    def execute(self, sql, params=None):
+        result = self.con.execute(sql, params or [])
+        owner = self
+
+        class Result:
+            def fetchone(self):
+                owner.fetched.append(1)
+                return result.fetchone()
+
+            def fetchall(self):
+                rows = result.fetchall()
+                owner.fetched.append(len(rows))
+                return rows
+
+        return Result()
+
+
+def test_large_volume_under_small_memory_limit_without_row_fetches(tmp_path):
+    processed = tmp_path / "processed"
+    ss_rows = write_volume_world(processed)
+    assert ss_rows == 96_000
+    con = duckdb.connect(":memory:")
+    verify.configure_resources(con, "128MB", 2, tmp_path / "spill")
+    create_temporal_views(con, processed)
+    counting = CountingConnection(con)
+    checks = verify.run(counting, list(verify.STAGES), buckets=4)
+    assert failed_names(checks) == []
+    info = {c.name: c.info for c in checks}
+    assert f"birleşik {ss_rows}, SS {ss_rows}" in info["asof: satır sayısı = Station Status satır sayısı"]
+    # Python'a satır düzeyinde veri gelmez: en büyük fetch DESCRIBE (kolon listesi) veya bölüm/sistem listesidir.
+    assert max(counting.fetched) <= 40 < ss_rows
