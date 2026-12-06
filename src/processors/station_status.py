@@ -31,7 +31,7 @@ import os
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Callable, Iterable
 
 if __package__ in (None, ""):  # spark-submit dosyayı doğrudan çalıştırır: proje kökü import yoluna eklenir
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -222,19 +222,44 @@ class BatchSummary(si.BatchSummary):
         return out
 
 
-def load_written_snapshots(spark: SparkSession, paths: Paths, before_batch: int) -> dict[si.SnapshotKey, frozenset[str]]:
-    """Önceki batch'lerde yazılmış snapshot anahtarları ve içerik SHA-256'ları (sözleşme 13.5 ile aynı yöntem)."""
-    written = (spark.read.schema(PROCESSED_SCHEMA).parquet(paths.output_dir)
-               .select("system_id", "source_last_updated", "collection_id",
-                       F.regexp_extract(F.col("_metadata.file_name"), si.BATCH_FILE_PATTERN.pattern, 1)
-                       .cast("int").alias("batch_id"))
-               .where(F.col("batch_id") < before_batch)
+def load_written_snapshots(spark: SparkSession, paths: Paths, before_batch: int,
+                           keys: Iterable[si.SnapshotKey]) -> dict[si.SnapshotKey, frozenset[str]]:
+    """Bu batch'teki anahtarlardan önceki batch'lerde yazılmış olanlar ve içerik SHA-256'ları (sözleşme 13.5 ile
+    aynı yöntem: anahtar ve collection_id işlenmiş katmandan, içerik özeti Raw Message Layer'daki value_sha256'dan).
+
+    plan_batch yalnızca batch'teki anahtarlara bakar; bu yüzden sonuç bu anahtarlarla sınırlıdır. Bir anahtarın
+    bütün yazılmış kopyaları ve onların bütün ham SHA'ları okunur (tarih veya bölüm budaması yoktur).
+    Anahtar yoksa hiçbir şey okunmaz.
+    """
+    keys = sorted(set(keys))
+    if not keys:
+        return {}
+    written_df = (spark.read.schema(PROCESSED_SCHEMA).parquet(paths.output_dir)
+                  .select("system_id", "source_last_updated", "collection_id",
+                          F.regexp_extract(F.col("_metadata.file_name"), si.BATCH_FILE_PATTERN.pattern, 1)
+                          .cast("int").alias("batch_id")))
+    return _written_for_keys(spark, written_df, lambda: spark.read.schema(si.RAW_SCHEMA).parquet(paths.input_dir),
+                             before_batch, keys)
+
+
+def _written_for_keys(spark: SparkSession, written_df: DataFrame, read_raw: Callable[[], DataFrame],
+                      before_batch: int, keys: list[si.SnapshotKey]) -> dict[si.SnapshotKey, frozenset[str]]:
+    """load_written_snapshots'ın sorgu kısmı. written_df: (system_id, source_last_updated, collection_id, batch_id);
+    read_raw: Raw Message Layer'ı okuyan fonksiyon (yalnızca gerekirse çağrılır; dosya listelemesi dahil).
+
+    Küçük taraflar (batch anahtarları, eşleşen collection_id'ler) broadcast edilir; geçmiş veri broadcast edilmez.
+    Büyük isin() literal listesi kullanılmaz. Ham SHA sorgusu yalnızca eşleşen yazılmış anahtar varsa çalışır.
+    """
+    key_df = spark.createDataFrame(keys, "system_id string, source_last_updated timestamp")
+    written = (written_df.where(F.col("batch_id") < before_batch)
+               .join(F.broadcast(key_df), ["system_id", "source_last_updated"])
                .select("system_id", "source_last_updated", "collection_id").distinct().collect())
     if not written:
         return {}
     collection_ids = sorted({r["collection_id"] for r in written})
-    raw = (spark.read.schema(si.RAW_SCHEMA).parquet(paths.input_dir)
-           .where(F.col("sha256_valid") & F.col("collection_id").isin(collection_ids))
+    cid_df = spark.createDataFrame([(cid,) for cid in collection_ids], "collection_id string")
+    raw = (read_raw().where(F.col("sha256_valid"))
+           .join(F.broadcast(cid_df), "collection_id")
            .select("collection_id", "value_sha256").distinct().collect())
     sha_by_cid: dict[str, set[str]] = defaultdict(set)
     for r in raw:
@@ -262,8 +287,9 @@ class StationStatusBatchWriter:
         existing = si.list_output_files(paths.output_dir)
         leftovers = si.leftover_files(existing, batch_id)
         messages = [si.MessageInfo(**row.asDict()) for row in si.parse_messages(batch_df).collect()]
-        written = (load_written_snapshots(spark, paths, batch_id)
-                   if any(f.batch_id < batch_id for f in existing) else {})
+        keys = {m.key for m in messages if m.reject_reason is None}       # plan_batch'in baktığı anahtarlar
+        written = (load_written_snapshots(spark, paths, batch_id, keys)
+                   if keys and any(f.batch_id < batch_id for f in existing) else {})
         plan = si.plan_batch(messages, written)
         if plan.conflicts:
             for conflict in plan.conflicts:
