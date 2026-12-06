@@ -10,7 +10,9 @@ Büyük Veri ve Açık Veri Analitiği dersi projesi. Üç şehrin bisiklet payl
 - Spark 4.2.0 ortamında Raw Message Layer (Kafka → Parquet), Station Information ve Station Status işlenmiş katmanları (Raw Message Layer → Parquet).
 - DuckDB zamansal katmanı (`effective_collected_at` ve SI–SS ASOF LEFT JOIN görünümleri).
 
-Kaynakların veri kalitesi incelendi (aşağıdaki "Kaynak veri kalitesi gözlemleri" bölümü). Henüz veri kalite raporu veya dashboard kodu yok.
+Kaynakların veri kalitesi incelendi (aşağıdaki "Kaynak veri kalitesi gözlemleri" bölümü). Henüz kalıcı veri kalite raporu yok.
+
+**Gün 11:** Streamlit dashboard'u eklendi (aşağıdaki "Streamlit dashboard" bölümü).
 
 ## Veri kaynakları
 
@@ -26,7 +28,7 @@ Endpoint adresleri, lisans bağlantıları ve kaynak gösterme metinleri `config
 
 Python, Apache Kafka, Apache Spark, Parquet, DuckDB, Streamlit, Docker
 
-Şu an kullanılanlar: Python (collector, producer, replay, Collector Service, Spark Runner, testler), Kafka 4.4.0, Spark 4.2.0 (Docker), Parquet (ZSTD) ve Docker. DuckDB 2.0.1, Parquet katmanları üzerinde bellekte tanımlanan zamansal görünümler (`effective_collected_at`, SI–SS ASOF LEFT JOIN) için kullanılıyor; kalıcı `.duckdb` dosyası yok. Streamlit dashboard sonraki aşamadır.
+Şu an kullanılanlar: Python (collector, producer, replay, Collector Service, Spark Runner, testler), Kafka 4.4.0, Spark 4.2.0 (Docker), Parquet (ZSTD) ve Docker. DuckDB 2.0.1, Parquet katmanları üzerinde bellekte tanımlanan zamansal görünümler (`effective_collected_at`, SI–SS ASOF LEFT JOIN) için kullanılıyor; kalıcı `.duckdb` dosyası yok. Streamlit 1.67.0 dashboard'u (`src/dashboard/`) bu görünümleri salt okunur kullanır.
 
 ## Klasör yapısı
 
@@ -42,7 +44,7 @@ GBFS/
 │   ├── processors/         # Spark işleme (raw_messages.py: Raw Message Layer; station_information.py, station_status.py: işlenmiş katmanlar)
 │   ├── storage/            # Parquet ve DuckDB yazma/okuma (henüz boş)
 │   ├── analytics/          # DuckDB zamansal katmanı (temporal_views.py: görünümler; verify_temporal_views.py: doğrulama)
-│   └── dashboard/          # Streamlit uygulaması (henüz boş)
+│   └── dashboard/          # Streamlit dashboard'u (app.py: sayfa düzeni; queries.py: sorgular ve metrikler)
 ├── data/
 │   ├── raw/                # API'den alınan orijinal JSON yanıtları (depoya eklenmez)
 │   ├── processed/          # Parquet: raw_messages/ (Kafka mesajları), station_information/, station_status/ (işlenmiş)
@@ -600,6 +602,102 @@ Gün 9.5'teki hazırlık incelemesinin (28.11.2026, salt okunur) kalıcı sonuç
 - 28.11.2026 itibarıyla zamansal analiz için yetersiz. Mevcut SS verisi 26.11.2026'da yaklaşık 15 dakikayı, 28.11.2026'da 11:29–15:37 UTC aralığını kapsıyor; ikincisinin ortasında yaklaşık 98 dakikalık bir boşluk var.
 - Gün içi ve günler arası örüntüler için Collector Service ve Spark Runner'ın birkaç gün kesintisiz çalıştırılması gerekiyor.
 
+## Streamlit dashboard
+
+`src/dashboard/` (Gün 11). Üç sistemin son durumunu, istasyonlarını, zaman serilerini ve veri kalitesini gösteren salt okunur bir arayüzdür.
+
+**Veri kaynağı:**
+- Yalnızca işlenmiş Parquet katmanları ve DuckDB zamansal görünümleri (`create_temporal_views`, yukarıdaki "DuckDB zamansal katmanı" bölümü) okunur.
+- Raw Message Layer metrik kaynağı olarak kullanılmaz; yalnızca `effective_collected_at` görünümlerinin girdisidir.
+- Hiçbir şey yazılmaz; kalıcı `.duckdb` dosyası oluşturulmaz.
+- Ülke, şehir, saat dilimi ve lisans metinleri `config/sources.yaml`'dan okunur.
+
+**Dosyalar:**
+- `src/dashboard/app.py`: Streamlit giriş noktası ve sayfa düzeni.
+- `src/dashboard/queries.py`: DuckDB bağlantısı, sorgular ve metrik hesapları (Streamlit'ten bağımsız, test edilebilir).
+
+**Çalıştırma** (proje kökünde, `.venv` etkin; Collector, Kafka veya Spark gerekmez):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+streamlit run src/dashboard/app.py          # http://localhost:8501
+```
+
+`GBFS_DASHBOARD_PROCESSED_DIR` ortam değişkeni verilirse işlenmiş veri bu dizinden okunur (varsayılan `config/settings.yaml` → `paths.processed`). Testler bu değişkeni sentetik veriye yöneltmek için kullanır.
+
+**Filtreler (kenar çubuğu):**
+- **Ülke** ve **Şehir / sistem:** Birden fazla seçilebilir. Birden fazla sistem seçildiğinde yalnızca karşılaştırılabilir ölçüler tek tabloda karşılaştırılır.
+- **Tarih aralığı (UTC):** `effective_collected_at` günlerine göre. KPI'lar aralıktaki son snapshot'a aittir; aralık en güncel veriden önce bitiyorsa uyarı gösterilir.
+- **Zaman serisi aralığı:** 5 dakika, 15 dakika, 1 saat veya 6 saat.
+- **Bölüm:** Genel bakış, Harita, İstasyonlar, Zaman serileri, Veri kalitesi. Yalnızca seçili bölümün sorguları çalışır.
+- **İstasyon görünümü için sistem** ve **İstasyon (zaman serisi):** Harita, istasyon listeleri ve istasyon serisi tek bir sistem üzerinde çalışır.
+- **Önbelleği temizle ve yenile:** Sorgu sonuçlarını ve DuckDB bağlantısını yeniden oluşturur.
+
+**Üst bilgi:**
+- Her sistem için son başarılı veri güncellemesi gösterilir: işlenmiş katmandaki en büyük `effective_collected_at`.
+- Bu zaman UTC'de ve sistemin yerel saatinde gösterilir; kaynağın `last_updated` değeri ve verinin yaşı da yer alır.
+- Veri 30 dakikadan eskiyse "Veri güncel değil" uyarısı çıkar.
+
+**KPI'lar** (son snapshot; aktif istasyon = `is_installed AND is_renting`):
+
+| KPI | Tanım |
+| --- | --- |
+| Toplam istasyon | Snapshot'taki bütün istasyonlar |
+| Aktif istasyon | `is_installed AND is_renting` |
+| Kullanılabilir bisiklet | Aktif istasyonlarda `SUM(num_bikes_available)` |
+| İstasyon başına ort. bisiklet | Toplam bisiklet / aktif istasyon |
+| Kullanılabilir boş park yeri | Aktif istasyonlarda `SUM(num_docks_available)` |
+| Occupancy rate | `SUM(bikes) / (SUM(bikes) + SUM(docks))`, aktif istasyonlarda |
+| Boş istasyon oranı | `num_bikes_available = 0` olan aktif istasyon / aktif istasyon |
+| Dolu istasyon oranı | `num_docks_available = 0` olan aktif istasyon / aktif istasyon |
+
+Hesaplama kuralları:
+- **NULL değerler sıfır sayılmaz.** Boş park yeri, bilinen `num_docks_available` değerlerinin toplamıdır. Occupancy onaylı formülün aynısıdır: `num_docks_available` NULL olan aktif istasyonun bisikletleri toplam bisiklete dahil kalır. NULL dock dolu sayılmaz; dolu istasyon oranının paydası bütün aktif istasyonlardır. NULL dock'lu aktif istasyon sayısı gösterilir. 05.12.2026 verisinde bu kolonda NULL yok.
+- **Sıfıra bölünemez veya bilinmeyen değerler** "–" olarak gösterilir.
+- **Zaman serileri snapshot tabanlıdır.** Zaman ekseni `effective_collected_at`'tir. Her nokta, sabit bir aralıktaki snapshot'ların basit ortalamasıdır; zaman ağırlıklandırılmaz.
+- **Veri olmayan aralıklar** çizgiyle birleştirilmez, grafikte boşluk olarak görünür.
+- **Sistemler ayrı grafiklerde gösterilir.** Şehirler arası saatlik veya günlük örüntü karşılaştırması yapılmaz.
+
+**Sistemler arası karşılaştırma:**
+- Karşılaştırma tablosunda toplam istasyon, aktif istasyon, istasyon başına ortalama bisiklet ve boş istasyon oranı yer alır.
+- Mutlak toplamlar (bisiklet, boş park yeri) filo büyüklükleri farklı olduğu için tabloda yoktur.
+- Occupancy rate ve dolu istasyon oranı docomo için "karşılaştırılamaz" olarak gösterilir (yukarıdaki "Analitik kullanım notları" bölümü).
+
+**Veri kalitesi uyarıları:**
+- **"Veri kalitesi" bölümü** seçili aralıkta mevcut kalite alanlarını sayar:
+  - `last_reported_quality` (`OK` / `STALE` / `ANOMALOUS`);
+  - `si_matched = false` (SI eşleşmesi yok);
+  - `capacity_exceeded` (true / false / NULL).
+
+  Yeni bir sınıflandırma üretilmez.
+- **docomo:**
+  - Park yerine dayalı ölçüler yalnızca docomo içinde okunur.
+  - Aktiflik bayrakları doğrulanmamıştır.
+  - `capacity` fiziksel kapasite değildir; `capacity_exceeded = true` fiziksel kapasite ihlali anlamına gelmez.
+  - `last_reported` yaşı her zaman 0'dır.
+- **Citi Bike:**
+  - `last_reported_raw = 86400` olan satırlar kaynak davranışı olarak açıklanır.
+  - Bu satırlar `ANOMALOUS` olarak kalır ve toplam ANOMALOUS sayısına dahildir.
+- **Harita:** SI ile eşleşmeyen (koordinatı NULL) istasyonlar haritada gösterilmez; sayıları yazılır.
+
+**Lisans:** Üç kaynağın `license.attribution` metni (sözleşme 9.2), her sayfanın altında değiştirilmeden gösterilir.
+
+**Performans ve kaynaklar:**
+- **DuckDB bağlantısı:** Bellekte, `st.cache_resource` ile bir kez kurulur. `configure_resources` ile 2 GB bellek ve 4 thread sınırı uygulanır.
+- **Taşma dosyaları:** Proje dizinine değil, sistemin geçici dizinine (`%TEMP%\gbfs-dashboard-duckdb`) yazılır.
+- **Sorgu sonuçları:** `st.cache_data` ile 300 sn (Spark Runner döngüsü) önbellekte tutulur.
+- **Sorgu kapsamı:** Sorgular seçilen sistemle ve `effective_collected_at` tarih aralığıyla sınırlanır; `collected_date` yalnızca alt sınır budaması için kullanılır.
+
+Gerçek veride ölçülen süreler (05.12.2026, 26 milyon SS satırı, ilk çalıştırma):
+
+| İşlem | Süre |
+| --- | --- |
+| İlk sayfa yükleme (Genel bakış) | ~9 sn |
+| Önbellekten yeniden çizim | ~0,1 sn |
+| Harita / istasyon listesi | ~1 sn |
+| İstasyon zaman serisi | ~2 sn |
+| Veri kalitesi (bütün aralık, ASOF görünümü) | ~17 sn |
+
 ## Testler
 
 Birim testleri Windows'ta, `.venv` etkin bir PowerShell'de çalıştırılır (proje kökünde):
@@ -609,6 +707,7 @@ Birim testleri Windows'ta, `.venv` etkin bir PowerShell'de çalıştırılır (p
 python -m pytest -q                                            # bütün birim testleri
 python -m pytest tests/test_station_status.py -q               # tek dosya
 python -m pytest tests/test_temporal_views.py -q               # DuckDB zamansal katmanı (birkaç saniye)
+python -m pytest tests/test_dashboard.py -q                    # Streamlit dashboard'u (sentetik Parquet + AppTest, ~10 sn)
 $env:GBFS_RUN_INTEGRATION = "1"; python -m pytest -m integration -v   # gerçek GBFS API'lerine bağlanır
 ```
 
@@ -651,7 +750,7 @@ Aşağıdakiler **henüz uygulanmadı** veya bilinen sınırlamadır:
 | Farklı içerikli snapshot için karantina | Şu an query durur (sözleşme 13.5, 13.10/1) |
 | Çakışma sonrası bildirim ve runbook | Yok (sözleşme 13.10/6) |
 | Kafka saklama süresi (7 gün) dolmuş mesajların kurtarılması | Strateji yok; Raw Message Layer `failOnDataLoss=true` ile durur (sözleşme 11.5, 12.7, 13.10/7) |
-| Streamlit dashboard | Yok |
+| Streamlit dashboard | Gün 11'de eklendi ("Streamlit dashboard" bölümü). Veri kalitesi bölümü bütün aralıkta ~17 sn sürer (ASOF görünümü her sorguda Parquet'i tarar); sonuç önbellekte tutulur. |
 | docomo `capacity_exceeded` | Hesaplama ve değerler değişmez; fiziksel kapasite ihlali olarak yorumlanamaz. Kaynak semantiği uyarısıyla gösterim ve sağlayıcı semantiğinin doğrulanması açık (sözleşme 10.2, 15.10/7). |
 | Citi Bike `last_reported = 86400` (40 istasyon) | `ANOMALOUS` olarak kalır. Raporlamada ayrı alt grup olarak gösterilmesi karar bekliyor (sözleşme 10.2, 14.10/6). |
 | Zamansal analiz için veri hacmi | 28.11.2026 itibarıyla yetersiz; günlük ve günler arası analiz için birkaç günlük kesintisiz toplama gerekiyor (aşağıdaki "Analitik kullanım notları" bölümü) |
