@@ -8,6 +8,7 @@ GBFS_DASHBOARD_PROCESSED_DIR ortam değişkeni sentetik dizini gösterecek şeki
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -17,7 +18,7 @@ import pytest
 import yaml
 
 from src.collectors.config_loader import DEFAULT_SOURCES_PATH, PROJECT_ROOT
-from src.dashboard import queries as q
+from src.dashboard import charts, queries as q
 
 DAY = date(2026, 12, 5)
 APP = str(PROJECT_ROOT / "src" / "dashboard" / "app.py")
@@ -382,6 +383,57 @@ def test_station_lists_use_active_stations(con):
     assert list(q.stations_without_docks(table)["station_id"]) == ["3"]
 
 
+def test_map_status_separates_empty_and_inactive():
+    df = pd.DataFrame({"num_bikes_available": [3, 0, 4, 0], "active": [True, True, False, False]}, index=[7, 8, 9, 10])
+    status = q.map_status(df)
+    # Aktif olmayan istasyon, bisikleti olsa da olmasa da "bisikletsiz aktif istasyon" sayılmaz.
+    assert list(status) == ["available", "empty", "inactive", "inactive"]
+    assert list(status.index) == [7, 8, 9, 10] and set(status) <= set(q.MAP_STATUSES)
+
+
+def station_frame(rows: list[tuple]) -> pd.DataFrame:
+    """(bisiklet, boş park yeri, aktif, kapasite) satırlarından istasyon tablosu."""
+    return pd.DataFrame(rows, columns=["num_bikes_available", "num_docks_available", "active", "capacity"])
+
+
+def test_station_distribution_fill_rules():
+    dist = q.station_distribution(station_frame([
+        (0, 10, True, 99), (3, 7, True, 99), (5, 5, True, 99), (10, 0, True, 99),
+        (4, None, True, 20),        # dock NULL: doluluk bilinmiyor, 0 sayılmaz
+        (0, 0, True, 20),           # payda 0
+        (9, 1, False, 20)]), "bicing")                                     # aktif değil
+    assert dist.kind == "fill"
+    assert (dist.included, dist.docks_unknown, dist.zero_total) == (4, 1, 1)
+    # capacity (99) payda olsaydı bütün istasyonlar ilk aralıklara düşerdi. 3/10 tam sınırda: %30–40; 10/10: son aralık.
+    assert list(dist.bins["stations"]) == [1, 0, 0, 1, 0, 1, 0, 0, 0, 1]
+    assert dist.bins["lower"].iloc[0] == 0 and dist.bins["upper"].iloc[-1] == 1
+
+
+def test_station_distribution_bin_edges_are_exact():
+    # Her istasyon kendi aralığının alt sınırında: kayan nokta hatası istasyonu bir alttaki aralığa düşürmez.
+    for total in (10, 20, 30, 70):
+        rows = [(total * k // 10, total - total * k // 10, True, 1) for k in range(10)]
+        assert list(q.station_distribution(station_frame(rows), "citi_bike").bins["stations"]) == [1] * 10
+
+
+def test_station_distribution_docomo_uses_bike_counts():
+    rows = [(0, None, True, 5), (0, 0, True, 5), (2, 9, True, 5), (3, 1, False, 5)]
+    dist = q.station_distribution(station_frame(rows), "docomo_tokyo")
+    # Park yeri hiç kullanılmaz: dock'u NULL veya paydası 0 olan istasyon da dağılımdadır.
+    assert dist.kind == "bikes" and (dist.included, dist.docks_unknown, dist.zero_total) == (3, 0, 0)
+    assert list(dist.bins["lower"]) == [0, 1, 2] and list(dist.bins["stations"]) == [2, 0, 1]
+    wide = q.station_distribution(station_frame([(b, 1, True, 5) for b in (0, 4, 5, 86)]), "docomo_tokyo").bins
+    assert len(wide) <= q.MAX_BIKE_BINS and wide["stations"].sum() == 4
+    assert tuple(wide.iloc[0]) == (0, 4, 2) and wide["lower"].iloc[-1] <= 86 <= wide["upper"].iloc[-1]
+
+
+def test_station_distribution_without_active_stations():
+    for system_id, kind in (("bicing", "fill"), ("docomo_tokyo", "bikes")):
+        for df in (station_frame([(1, 1, False, 5)]), pd.DataFrame()):
+            dist = q.station_distribution(df, system_id)
+            assert dist.kind == kind and dist.included == 0 and dist.bins.empty
+
+
 # ------------------------------------------------------------------ zaman serisi
 
 def test_bucket_series_keeps_gaps_and_uses_snapshot_mean():
@@ -404,6 +456,113 @@ def test_bucket_series_per_system_ranges_are_independent():
     out = q.bucket_series(df, ["total_bikes"], "15min")
     assert len(out[out["system_id"] == "A"]) == 2 and len(out[out["system_id"] == "B"]) == 1
     assert (out["snapshots"] > 0).all()
+
+
+def test_bucket_series_object_column_with_none():
+    # Oranlar bölünemeyen snapshot'ta None'dır ve kolon object tipinde gelir.
+    df = pd.DataFrame({"system_id": ["A"] * 4,
+                       "effective_collected_at": [ts("10:00:00"), ts("10:05:00"), ts("10:15:00"), ts("10:30:00")],
+                       "empty_station_ratio": pd.Series([0.2, None, None, 0.4], dtype="object"),
+                       "full_station_ratio": pd.Series([None] * 4, dtype="object")})
+    out = q.bucket_series(df, ["empty_station_ratio", "full_station_ratio"], "15min")
+    assert out["empty_station_ratio"].iloc[0] == pytest.approx(0.2)       # None ortalamaya 0 olarak girmez
+    assert pd.isna(out["empty_station_ratio"].iloc[1]) and out["empty_station_ratio"].iloc[2] == pytest.approx(0.4)
+    assert out["full_station_ratio"].isna().all()
+    assert all(out[c].dtype == "float64" for c in ("empty_station_ratio", "full_station_ratio"))   # object kalmaz
+    assert list(out["snapshots"]) == [2, 1, 1]                            # snapshot var, değeri bilinmiyor
+
+
+def _series(values: list, snapshots: list[int]) -> pd.DataFrame:
+    return pd.DataFrame({"bucket": pd.date_range(ts("10:00:00"), periods=len(values), freq="15min"),
+                         "v": values, "snapshots": snapshots, "segment": 1})
+
+
+def test_line_points_break_at_gaps_and_unknown_values():
+    nan = float("nan")
+    out = q.line_points(_series([1, 2, nan, 4, nan, 6, 7], [1, 1, 0, 1, 2, 1, 1]), "v")
+    assert list(out["v"]) == [1, 2, 4, 6, 7]                              # boşluk doldurulmaz
+    assert list(out["segment"]) == [1, 1, 2, 3, 3]                        # snapshot'ı olan bilinmeyen değer de keser
+    assert list(out["dot"]) == [False, False, True, False, False]         # tek başına kalan aralık nokta
+
+
+def test_line_points_marks_segments_too_short_to_see():
+    values = [1.0, 2.0] + [float("nan")] * 500 + [3.0] * 100
+    out = q.line_points(_series(values, [0 if v != v else 1 for v in values]), "v")
+    # İki aralıklık dizi, bu genişlikteki grafikte çizgi olarak seçilmez: son noktası işaretlenir.
+    assert list(out["dot"][:3]) == [False, True, False] and out["dot"].sum() == 1
+
+
+def test_line_points_single_and_empty():
+    assert list(q.line_points(_series([5], [1]), "v")["dot"]) == [True]
+    empty = q.line_points(_series([float("nan")] * 2, [1, 0]), "v")
+    assert empty.empty and "dot" in empty.columns
+
+
+def _snapshots(rows: list[tuple]) -> pd.DataFrame:
+    """(system_id, effective_collected_at, total_bikes) satırları."""
+    return pd.DataFrame(rows, columns=["system_id", "effective_collected_at", "total_bikes"])
+
+
+def test_hourly_heatmap_uses_local_time_and_keeps_gaps():
+    cells = q.hourly_heatmap(_snapshots([
+        ("docomo_tokyo", ts("14:10:00"), 10), ("docomo_tokyo", ts("14:50:00"), 20),     # Tokyo 23:10 ve 23:50
+        ("docomo_tokyo", ts("15:05:00"), 40),                                           # Tokyo ertesi gün 00:05
+        ("citi_bike", ts("14:20:00"), 999)]), "docomo_tokyo", "Asia/Tokyo")
+    next_day = DAY + timedelta(days=1)
+    assert len(cells) == 48 and list(dict.fromkeys(cells["local_date"])) == [DAY, next_day]
+    grid = cells.set_index(["local_date", "hour"])
+    assert grid.loc[(DAY, 23), "total_bikes"] == pytest.approx(15.0) and grid.loc[(DAY, 23), "snapshots"] == 2
+    assert grid.loc[(next_day, 0), "total_bikes"] == 40
+    assert cells["total_bikes"].notna().sum() == 2 and cells["snapshots"].sum() == 3    # diğer saatler boş, 0 değil
+
+
+def test_hourly_heatmap_keeps_days_without_data():
+    cells = q.hourly_heatmap(_snapshots([("bicing", ts("10:00:00"), 1),
+                                         ("bicing", ts("10:00:00", DAY + timedelta(days=2)), 2)]), "bicing", "Europe/Madrid")
+    middle = cells[cells["local_date"] == DAY + timedelta(days=1)]
+    assert len(cells) == 72 and len(middle) == 24 and middle["total_bikes"].isna().all()
+
+
+def test_hourly_heatmap_daylight_saving_changes():
+    # 01.11.2026: New York 02:00 EDT → 01:00 EST. 05:30Z ve 06:30Z aynı yerel saattir (01:30).
+    end = date(2026, 11, 1)
+    cells = q.hourly_heatmap(_snapshots([("citi_bike", ts("05:30:00", end), 10), ("citi_bike", ts("06:30:00", end), 30)]),
+                             "citi_bike", "America/New_York").set_index(["local_date", "hour"])
+    assert len(cells) == 24
+    assert cells.loc[(end, 1), "total_bikes"] == pytest.approx(20.0) and cells.loc[(end, 1), "snapshots"] == 2
+    # 08.03.2026: 02:00 EST → 03:00 EDT. 02 saati o gün yoktur, boş kalır.
+    start = date(2026, 3, 8)
+    cells = q.hourly_heatmap(_snapshots([("citi_bike", ts("06:30:00", start), 10), ("citi_bike", ts("07:30:00", start), 30)]),
+                             "citi_bike", "America/New_York").set_index(["local_date", "hour"])
+    assert cells.loc[(start, 1), "total_bikes"] == 10 and cells.loc[(start, 3), "total_bikes"] == 30
+    assert pd.isna(cells.loc[(start, 2), "total_bikes"]) and cells.loc[(start, 2), "snapshots"] == 0
+
+
+def test_hourly_heatmap_unknown_values_and_missing_system():
+    snaps = _snapshots([("bicing", ts("10:00:00"), None), ("bicing", ts("11:00:00"), 5)])
+    snaps["total_bikes"] = snaps["total_bikes"].astype("object").where(snaps["total_bikes"].notna(), None)
+    cells = q.hourly_heatmap(snaps, "bicing", "Europe/Madrid").set_index("hour")
+    assert pd.isna(cells.loc[11, "total_bikes"]) and cells.loc[12, "total_bikes"] == 5
+    assert q.hourly_heatmap(snaps, "citi_bike", "America/New_York").empty
+
+
+def test_hourly_coverage_counts_and_gaps():
+    out = q.hourly_coverage(_snapshots([
+        ("A", ts("01:00:00"), 1), ("A", ts("01:59:59"), 1), ("A", ts("04:00:00"), 1), ("B", ts("02:30:00"), 1)]),
+        DAY, DAY, now=ts("12:00:00", DAY + timedelta(days=3)))
+    a, b = (out[out["system_id"] == s].reset_index(drop=True) for s in "AB")
+    assert len(a) == len(b) == 24 and a["bucket"].iloc[0] == ts("00:00:00") and a["bucket"].iloc[-1] == ts("23:00:00")
+    assert list(a["snapshots"][:5]) == [0, 2, 0, 0, 1] and a["snapshots"].sum() == 3   # verisiz saat 0 olarak kalır
+    assert list(b["snapshots"][:4]) == [0, 0, 1, 0] and b["snapshots"].sum() == 1
+
+
+def test_hourly_coverage_excludes_future_hours():
+    snaps = _snapshots([("A", ts("01:00:00"), 1)])
+    out = q.hourly_coverage(snaps, DAY - timedelta(days=1), DAY, now=ts("03:20:00"))
+    assert len(out) == 24 + 4 and out["bucket"].max() == ts("03:00:00")   # 04:00'ten sonrası henüz gelmedi
+    late = q.hourly_coverage(snaps, DAY, DAY, now=ts("00:10:00"))         # saat geri kalsa da veri kesilmez
+    assert late["bucket"].max() == ts("01:00:00") and late["snapshots"].sum() == 1
+    assert q.hourly_coverage(snaps.iloc[:0], DAY, DAY).empty
 
 
 def test_station_series_filters_station_and_window(con):
@@ -450,6 +609,12 @@ def test_data_age_and_local_time():
     assert q.format_age(timedelta(days=1, hours=2, minutes=3)) == "1 gün 2 sa 3 dk"
     local = q.to_local(latest, "Asia/Tokyo")
     assert local.hour == 19 and local.tz_convert("UTC") == latest
+
+
+def test_is_stale_threshold():
+    assert not q.is_stale(q.STALE_AFTER) and not q.is_stale(timedelta(0))
+    assert q.is_stale(q.STALE_AFTER + timedelta(seconds=1))
+    assert q.is_stale(None)                                               # yaş bilinmiyorsa güncel denmez
 
 
 def test_load_systems_matches_sources_yaml():
@@ -503,8 +668,164 @@ def test_app_runs_every_section_without_exception(monkeypatch, basic):
         assert not at.error, section
         assert _attributions_shown(at), section
         if section == "Harita":
-            assert len(at.get("deck_gl_json_chart")) == 1                 # st.map
+            assert len(at.get("deck_gl_json_chart")) == 1                 # st.pydeck_chart
     assert any("fiziksel kapasite ihlali anlamına gelmez" in w.value for w in at.warning)
+
+
+def _section(at, name: str):
+    at.sidebar.radio[0].set_value(name).run()
+    assert not at.exception and not at.error, name
+    return at
+
+
+def _text(at) -> str:
+    return "\n".join(e.value for kind in (at.markdown, at.caption, at.warning, at.info, at.subheader) for e in kind)
+
+
+def _focus(at, system_id: str):
+    [s for s in at.sidebar.selectbox if s.label.startswith("İstasyon görünümü")][0].set_value(system_id).run()
+    assert not at.exception and not at.error, system_id
+    return at
+
+
+def _charts(at) -> list[dict]:
+    return [json.loads(c.proto.spec) for c in at.get("vega_lite_chart")]
+
+
+def _deck(at) -> tuple[dict, dict]:
+    chart = at.get("deck_gl_json_chart")[0]
+    return json.loads(chart.proto.json), json.loads(chart.proto.tooltip)
+
+
+def _deck_path(node, path: tuple = ()) -> tuple | None:
+    """Haritanın sayfa ağacındaki yeri."""
+    for key, child in getattr(node, "children", {}).items():
+        if getattr(child, "type", None) == "deck_gl_json_chart":
+            return *path, key
+        found = _deck_path(child, (*path, key))
+        if found:
+            return found
+    return None
+
+
+def test_app_overview_cards_show_trend_freshness_and_notes(monkeypatch, basic):
+    at = _app(monkeypatch, basic)
+    assert len(at.get("vega_lite_chart")) == 2                            # kart başına bir mini trend
+    assert len(at.metric) == 2 * 8
+    text = _text(at)
+    assert text.count("Park yeri ölçüleri yalnızca docomo içinde okunur") == 1
+    assert "Snapshot: 05.12.2026 10:30:05 UTC" in text and "Snapshot: 05.12.2026 10:10:05 UTC" in text
+    freshness = at.dataframe[0].value                                     # başlıktaki güncellik penceresi
+    assert set(freshness["Durum"]) == {"Güncel değil"} and len(freshness) == 2
+
+
+def test_app_overview_keeps_null_dock_note(monkeypatch, tmp_path):
+    w = World()
+    w.si_snapshot("bicing", ts("09:00:00"), stations(2))
+    w.ss_snapshot("bicing", ts("10:00:00"), [dict(id="1", bikes=2, docks=None), dict(id="2", bikes=1, docks=3)])
+    at = _app(monkeypatch, w.write(tmp_path))
+    assert not at.exception and not at.error
+    assert "1 aktif istasyonda `num_docks_available` NULL" in _text(at)
+
+
+def test_app_map_legend_and_unmatched_count(monkeypatch, basic):
+    at = _focus(_section(_app(monkeypatch, basic), "Harita"), "bicing")
+    deck, _ = _deck(at)
+    sizes = {layer["id"]: len(layer["data"]) for layer in deck["layers"]}
+    assert sizes == {"available": 3, "empty": 0, "inactive": 1}           # 5 numaralı istasyonun koordinatı yok
+    assert "1 istasyon SI ile eşleşmediği için" in _text(at)
+    shown = " ".join(h.proto.body for h in at.get("html"))
+    assert "Bisikleti olan aktif istasyon: 3" in shown and "Aktif olmayan istasyon: 1" in shown
+
+
+def test_app_map_moves_with_selected_system(monkeypatch, basic):
+    at = _section(_app(monkeypatch, basic), "Harita")
+    seen = {}
+    for system_id, lat in (("bicing", 41.385), ("docomo_tokyo", 35.6)):
+        _focus(at, system_id)
+        assert len(at.get("deck_gl_json_chart")) == 1
+        assert _deck(at)[0]["initialViewState"]["latitude"] == pytest.approx(lat, abs=0.02)
+        seen[system_id] = _deck_path(at._tree)
+    # Haritalar sayfada ayrı yerlerdedir; aynı yerde tarayıcı eski şehrin görünümünü koruyabiliyor.
+    assert None not in seen.values() and seen["bicing"] != seen["docomo_tokyo"]
+
+
+def test_app_map_tooltip_treats_station_name_as_text(monkeypatch, tmp_path):
+    name = "<img src=x onerror=alert(1)> & Co"
+    w = World()
+    w.si_snapshot("bicing", ts("09:00:00"), [dict(id="1", name=name), dict(id="2", name="@@=alert(1)", lat=41.1)])
+    w.ss_snapshot("bicing", ts("10:00:00"), [dict(id="1", bikes=2, docks=None), dict(id="2", bikes=1, docks=3)])
+    at = _section(_app(monkeypatch, w.write(tmp_path)), "Harita")
+    deck, tooltip = _deck(at)
+    # "html" şablonu yok: deck.gl "text" şablonunu innerText ile basar, ad HTML olarak yorumlanmaz.
+    assert "html" not in tooltip and tooltip["text"] == "{tip}"
+    tips = [row["tip"] for layer in deck["layers"] for row in layer["data"]]
+    assert f"{name}\nBisiklet: 2\nBoş park yeri: bilinmiyor" in tips
+    assert not any(tip.startswith("@@") for tip in tips)                  # deck.gl "@@" ile başlayan metni ifade sayar
+    # Ham HTML basan öğelerde (st.html, unsafe_allow_html) istasyon adı geçmez.
+    assert not any("<img" in h.proto.body for h in at.get("html"))
+    assert not any(m.proto.allow_html for m in at.markdown)
+
+
+def test_app_station_name_is_escaped_in_series_card(monkeypatch, tmp_path):
+    name = "A] **B** :red[x] <b>c</b>"
+    w = World()
+    w.si_snapshot("bicing", ts("09:00:00"), [dict(id="1", name=name)])
+    w.ss_snapshot("bicing", ts("10:00:00"), [dict(id="1", bikes=2, docks=3)])
+    at = _section(_app(monkeypatch, w.write(tmp_path)), "Zaman serileri")
+    [s for s in at.sidebar.selectbox if s.label.startswith("İstasyon (")][0].select_index(0).run()
+    assert not at.exception and not at.error
+    shown = [m.value for m in at.markdown if "B" in m.value and "Barcelona" in m.value and "(1" in _unescape(m.value)]
+    assert len(shown) == 1 and name in _unescape(shown[0])
+    for raw in ("**B**", "red[x]", "<b>"):
+        assert raw not in shown[0]
+
+
+def test_app_station_distribution_separates_docomo(monkeypatch, basic):
+    at = _section(_app(monkeypatch, basic), "İstasyonlar")
+    titles = lambda: json.dumps(_charts(at), ensure_ascii=False)          # noqa: E731
+    _focus(at, "bicing")
+    assert "İstasyon doluluğu" in titles() and "Dağılım" in [t.label for t in at.tabs]
+    _focus(at, "docomo_tokyo")
+    assert "İstasyon doluluğu" not in titles() and "Kullanılabilir bisiklet sayısı" in titles()
+    assert "Park yeri ölçüleri yalnızca docomo içinde okunur" in _text(at)
+    assert any("karşılaştırılmaz" in w.value for w in at.warning)
+
+
+def test_app_series_section_has_ratios_and_single_system_heatmap(monkeypatch, basic):
+    at = _section(_app(monkeypatch, basic), "Zaman serileri")
+    assert len(_charts(at)) == 2 * 3 + 1                                  # sistem başına 3 grafik, tek ısı haritası
+    assert "dolu istasyon oranı yalnızca docomo içinde okunmalı" in _text(at)
+    for system_id, timezone_name in (("docomo_tokyo", "Asia/Tokyo"), ("bicing", "Europe/Madrid")):
+        _focus(at, system_id)
+        headings = [m.value for m in at.markdown if m.value.startswith("### Saat × tarih")]
+        assert len(headings) == 1 and timezone_name in _text(at)
+
+
+def test_app_quality_section_notes_and_coverage(monkeypatch, basic):
+    at = _section(_app(monkeypatch, basic), "Veri kalitesi")
+    assert len(_charts(at)) == 2 * 2                                      # kalite çubuğu ve kapsam şeridi
+    text = _text(at)
+    assert "tek başına veri kaybı anlamına gelmez" in text
+    assert "Seçili aralıktaki 24 saatin 23 tanesinde snapshot yok" in text
+    assert any("fiziksel kapasite ihlali anlamına gelmez" in w.value for w in at.warning)
+
+
+def test_app_render_error_is_shown_without_traceback(monkeypatch, basic):
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("gizli ayrıntı")
+    monkeypatch.setattr(charts, "quality_chart", broken)
+    at = _app(monkeypatch, basic)
+    at.sidebar.radio[0].set_value("Veri kalitesi").run()
+    assert not at.exception and len(at.error) == 1
+    assert "uygulama logunda" in at.error[0].value and "gizli" not in at.error[0].value
+    assert _attributions_shown(at)
+
+
+def test_system_colors_are_fixed_and_complete():
+    ids = {s.system_id for s in q.load_systems()}
+    for palette in (charts.LIGHT, charts.DARK):
+        assert set(palette.systems) == ids and len(set(palette.systems.values())) == len(ids)
 
 
 def test_app_comparison_marks_docomo_dock_metrics(monkeypatch, basic):
@@ -540,3 +861,50 @@ def test_app_without_selection_shows_info(monkeypatch, basic):
     at.sidebar.multiselect[0].set_value([]).run()
     assert not at.exception and not at.error
     assert any("En az bir" in i.value for i in at.info)
+
+
+def _layers(chart) -> list[dict]:
+    return chart.to_dict()["layer"]
+
+
+def test_hover_highlight_clears_when_pointer_leaves_chart():
+    series = _series([5, 7], [1, 1]).assign(total_bikes=[5, 7], empty_station_ratio=0.1, full_station_ratio=0.2)
+    pal = charts.LIGHT
+    for chart in (charts.series_chart(series, "total_bikes", "Bisiklet", "Europe/Madrid", "#000000", pal),
+                  charts.series_chart(series, "total_bikes", "Bisiklet", "Europe/Madrid", "#000000", pal, mini=True),
+                  charts.ratio_chart(series, "Europe/Madrid", "#000000", pal)):
+        selects = [p["select"] for p in chart.to_dict()["params"] if "select" in p]
+        assert [(s["on"], s["clear"]) for s in selects] == [("pointerover", "pointerout")]
+
+
+def test_heatmap_empty_cell_tooltip_is_readable():
+    cells = q.hourly_heatmap(_snapshots([("bicing", ts("10:00:00"), 1)]), "bicing", "Europe/Madrid")
+    chart = charts.heatmap_chart(cells, "bicing", charts.LIGHT)
+    grid = _layers(chart)[0]
+    assert [(t["field"], t["title"]) for t in grid["encoding"]["tooltip"]] == [
+        ("state", "Durum"), ("day", "Yerel tarih"), ("span", "Yerel saat")]
+    rows = next(iter(chart.to_dict()["datasets"].values()))
+    assert {r["state"] for r in rows if r["snapshots"] == 0} == {"Veri yok"}
+    assert {r["state"] for r in rows if r["snapshots"] > 0} == {"Veri var"}
+
+
+def test_heatmap_unknown_value_is_not_called_missing():
+    cells = q.hourly_heatmap(_snapshots([("bicing", ts("10:00:00"), None), ("bicing", ts("11:00:00"), 1)]),
+                             "bicing", "Europe/Madrid")
+    rows = next(iter(charts.heatmap_chart(cells, "bicing", charts.LIGHT).to_dict()["datasets"].values()))
+    assert [r["state"] for r in rows if r["snapshots"] > 0] == ["Değer bilinmiyor", "Veri var"]
+
+
+def test_app_coverage_frame_has_no_tooltip(monkeypatch, basic):
+    at = _section(_app(monkeypatch, basic), "Veri kalitesi")
+    frames = [layer for spec in _charts(at) for layer in spec.get("layer", [])
+              if "x2" in layer["encoding"] and layer["mark"].get("fill") == "transparent"]
+    assert len(frames) == 2                                               # sistem başına bir şerit
+    assert all(f["encoding"]["tooltip"] == {"value": None} for f in frames)
+
+
+def test_app_refresh_button_has_no_tooltip_over_selectors(monkeypatch, basic):
+    at = _app(monkeypatch, basic)
+    button = [b for b in at.sidebar.button if b.label == "Önbelleği temizle ve yenile"][0]
+    assert not button.help
+    assert any("DuckDB bağlantısını yeniden oluşturur" in c.value for c in at.sidebar.caption)

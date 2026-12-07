@@ -1,0 +1,35 @@
+# Dashboard görünümü ("Şehir atlası"). Düz [theme] kullanılır: [theme.light] ve [theme.dark] birlikte
+# tanımlanırsa sayfa işletim sistemi tercihini izler; dashboard açık temayla açılmalı.
+# Grafik ve kart renkleri src/dashboard/charts.py içindedir.
+
+[client]
+toolbarMode = "viewer"
+
+[theme]
+base = "light"
+primaryColor = "#1D4ED8"
+backgroundColor = "#F5F7FA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#14213A"
+borderColor = "#DCE2EB"
+linkColor = "#1D4ED8"
+codeTextColor = "#14213A"
+baseRadius = "0.625rem"
+headingFontSizes = ["1.75rem", "1.25rem", "1.05rem"]
+metricValueFontSize = "1.5rem"
+metricValueFontWeight = 600
+# Durum renkleri: iyi (yeşil), uyarı (sarı), kritik (kırmızı); gri, ikincil metindir.
+greenTextColor = "#17663A"
+greenBackgroundColor = "#E3F4E9"
+yellowTextColor = "#7A4B00"
+yellowBackgroundColor = "#FFF3D6"
+redTextColor = "#A3232B"
+redBackgroundColor = "#FCE8E8"
+grayTextColor = "#56627A"
+
+[theme.sidebar]
+backgroundColor = "#14213A"
+secondaryBackgroundColor = "#1F2F4D"
+textColor = "#E6ECF5"
+primaryColor = "#3A70DB"
+borderColor = "#33456A"

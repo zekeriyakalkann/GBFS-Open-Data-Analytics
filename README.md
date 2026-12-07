@@ -44,7 +44,7 @@ GBFS/
 │   ├── processors/         # Spark işleme (raw_messages.py: Raw Message Layer; station_information.py, station_status.py: işlenmiş katmanlar)
 │   ├── storage/            # Parquet ve DuckDB yazma/okuma (henüz boş)
 │   ├── analytics/          # DuckDB zamansal katmanı (temporal_views.py: görünümler; verify_temporal_views.py: doğrulama)
-│   └── dashboard/          # Streamlit dashboard'u (app.py: sayfa düzeni; queries.py: sorgular ve metrikler)
+│   └── dashboard/          # Streamlit dashboard'u (app.py: sayfa düzeni; charts.py: renkler ve grafikler; queries.py: sorgular ve metrikler)
 ├── data/
 │   ├── raw/                # API'den alınan orijinal JSON yanıtları (depoya eklenmez)
 │   ├── processed/          # Parquet: raw_messages/ (Kafka mesajları), station_information/, station_status/ (işlenmiş)
@@ -54,6 +54,7 @@ GBFS/
 ├── docker/
 │   └── spark/              # spark-defaults.conf, Kafka smoke test'i, Raw Message Layer, SI ve SS doğrulama/test betikleri
 ├── checkpoint/             # Spark streaming checkpoint'leri (depoya eklenmez)
+├── .streamlit/             # Dashboard teması (config.toml)
 ├── .venv/                  # Python sanal ortamı (depoya eklenmez)
 ├── docker-compose.yml      # Kafka servisi (KRaft, tek broker)
 ├── docker-compose.spark.yml # Spark 4.2.0 servisi (Kafka'dan ayrı compose projesi)
@@ -618,6 +619,8 @@ Gün 9.5'teki hazırlık incelemesinin (28.11.2026, salt okunur) kalıcı sonuç
 **Dosyalar:**
 - `src/dashboard/app.py`: Streamlit giriş noktası ve sayfa düzeni.
 - `src/dashboard/queries.py`: DuckDB bağlantısı, sorgular ve metrik hesapları (Streamlit'ten bağımsız, test edilebilir).
+- `src/dashboard/charts.py`: Renkler, Altair grafikleri ve pydeck haritası (Streamlit'ten bağımsız). Sistem renkleri `system_id`'ye sabittir; filtreyle değişmez.
+- `.streamlit/config.toml`: Açık tema ve yazı ayarları.
 
 **Çalıştırma** (proje kökünde, `.venv` etkin; Collector, Kafka veya Spark gerekmez):
 
@@ -628,20 +631,33 @@ python -m streamlit run src/dashboard/app.py --server.address 127.0.0.1   # http
 
 `--server.address 127.0.0.1` ile sunucu yalnızca yerel arayüzü (localhost) dinler; dashboard'a yalnızca bu bilgisayardan `http://localhost:8501` adresiyle erişilir. Bu parametre verilmezse Streamlit bütün ağ arayüzlerini dinler ve aynı ağdaki başka cihazlar da dashboard'a erişebilir. Dashboard'u durdurmak için çalıştığı terminalde `Ctrl+C` kullanılır.
 
+Tema, komut proje kökünde çalıştırıldığında okunur. Dashboard bu temayla işletim sistemi tercihinden bağımsız olarak açık açılır; Streamlit menüsünde tema seçeneği görünmez. Komut başka bir dizinden çalıştırılırsa Streamlit'in kendi teması kullanılır; kart ve grafik renklerinin koyu temaya uygun değerleri de tanımlıdır.
+
+Haritanın altlığı (CARTO / OpenStreetMap) tarayıcı tarafından internetten yüklenir; diğer bölümlerin verisi yereldir.
+
 `GBFS_DASHBOARD_PROCESSED_DIR` ortam değişkeni verilirse işlenmiş veri bu dizinden okunur (varsayılan `config/settings.yaml` → `paths.processed`). Testler bu değişkeni sentetik veriye yöneltmek için kullanır.
 
-**Filtreler (kenar çubuğu):**
-- **Ülke** ve **Şehir / sistem:** Birden fazla seçilebilir. Birden fazla sistem seçildiğinde yalnızca karşılaştırılabilir ölçüler tek tabloda karşılaştırılır.
-- **Tarih aralığı (UTC):** `effective_collected_at` günlerine göre. KPI'lar aralıktaki son snapshot'a aittir; aralık en güncel veriden önce bitiyorsa uyarı gösterilir.
-- **Zaman serisi aralığı:** 5 dakika, 15 dakika, 1 saat veya 6 saat.
+**Kenar çubuğu** (yukarıdan aşağıya):
 - **Bölüm:** Genel bakış, Harita, İstasyonlar, Zaman serileri, Veri kalitesi. Yalnızca seçili bölümün sorguları çalışır.
-- **İstasyon görünümü için sistem** ve **İstasyon (zaman serisi):** Harita, istasyon listeleri ve istasyon serisi tek bir sistem üzerinde çalışır.
+- **Ülke** ve **Şehir / sistem:** Birden fazla seçilebilir. Birden fazla sistem seçildiğinde yalnızca karşılaştırılabilir ölçüler tek tabloda karşılaştırılır.
+- **Tarih aralığı (UTC):** `effective_collected_at` günlerine göre. KPI'lar aralıktaki son snapshot'a aittir; aralık en güncel veriden önce bitiyorsa kartta bilgi gösterilir.
+- **Zaman serisi aralığı:** 5 dakika, 15 dakika, 1 saat veya 6 saat.
+- **İstasyon görünümü için sistem** ve **İstasyon (zaman serisi):** Harita, istasyon listeleri, saat × tarih ısı haritası ve istasyon serisi tek bir sistem üzerinde çalışır.
 - **Önbelleği temizle ve yenile:** Sorgu sonuçlarını ve DuckDB bağlantısını yeniden oluşturur.
 
-**Üst bilgi:**
-- Her sistem için son başarılı veri güncellemesi gösterilir: işlenmiş katmandaki en büyük `effective_collected_at`.
-- Bu zaman UTC'de ve sistemin yerel saatinde gösterilir; kaynağın `last_updated` değeri ve verinin yaşı da yer alır.
-- Veri 30 dakikadan eskiyse "Veri güncel değil" uyarısı çıkar.
+**Güncellik düğmesi** (başlık satırının sağında):
+- Düğmede özet yazar, ör. "Veri güncel değil (3/3)". Veri 30 dakikadan eskiyse güncel sayılmaz.
+- Açılan pencerede her sistem için son başarılı veri güncellemesi vardır: işlenmiş katmandaki en büyük `effective_collected_at`. UTC'de ve sistemin yerel saatinde gösterilir; kaynağın `last_updated` değeri, verinin yaşı ve uyarının tam metni de buradadır.
+
+**Bölümler:**
+
+| Bölüm | İçerik |
+| --- | --- |
+| Genel bakış | Sistem başına bir kart: verinin yaşı, sekiz KPI ve seçili aralıkta kullanılabilir bisikletin küçük trendi. Altında karşılaştırma tablosu. |
+| Harita | Seçili sistemin istasyonları. Dolu daire bisikleti olan aktif istasyondur; yarıçapı bisiklet sayısının kareköküyle orantılıdır. Kırmızı halka bisikletsiz aktif istasyon, küçük gri nokta aktif olmayan istasyondur. İpucunda ad, bisiklet ve boş park yeri yazar. |
+| İstasyonlar | En fazla bisiklet ve en çok boş park yeri (ilk 15), istasyon dağılımı, bisikletsiz ve boş park yeri olmayan istasyonlar. |
+| Zaman serileri | Sistem başına kullanılabilir bisiklet, boş park yeri, boş ve dolu istasyon oranı; seçili sistemin saat × tarih ısı haritası; seçilen istasyonun serisi. |
+| Veri kalitesi | Sistem başına `last_reported_quality` payları ve toplama kapsamı şeridi; altında sayım tablosu ve tanımlar. |
 
 **KPI'lar** (son snapshot; aktif istasyon = `is_installed AND is_renting`):
 
@@ -660,7 +676,10 @@ Hesaplama kuralları:
 - **NULL değerler sıfır sayılmaz.** Boş park yeri, bilinen `num_docks_available` değerlerinin toplamıdır. Occupancy onaylı formülün aynısıdır: `num_docks_available` NULL olan aktif istasyonun bisikletleri toplam bisiklete dahil kalır. NULL dock dolu sayılmaz; dolu istasyon oranının paydası bütün aktif istasyonlardır. NULL dock'lu aktif istasyon sayısı gösterilir. 05.12.2026 verisinde bu kolonda NULL yok.
 - **Sıfıra bölünemez veya bilinmeyen değerler** "–" olarak gösterilir.
 - **Zaman serileri snapshot tabanlıdır.** Zaman ekseni `effective_collected_at`'tir. Her nokta, sabit bir aralıktaki snapshot'ların basit ortalamasıdır; zaman ağırlıklandırılmaz.
-- **Veri olmayan aralıklar** çizgiyle birleştirilmez, grafikte boşluk olarak görünür.
+- **Veri olmayan aralıklar** çizgiyle birleştirilmez, grafikte boşluk olarak görünür. Tek başına kalan veya çizgi olarak seçilemeyecek kadar kısa aralıklar noktayla işaretlenir.
+- **İstasyon dağılımı** son snapshot'taki aktif istasyonlardan hesaplanır. Citi Bike ve Bicing'de istasyon doluluğudur: `bisiklet / (bisiklet + boş park yeri)`; `capacity` kullanılmaz. Boş park yeri NULL veya paydası 0 olan istasyon grafiğe girmez, sayısı ayrıca yazılır. docomo'da doluluk yerine bisiklet sayısının dağılımı gösterilir.
+- **Saat × tarih ısı haritasında** hücre, sistemin yerel saatiyle o saatteki snapshot'ların ortalama kullanılabilir bisikletidir. Satırlar haftanın günü değil takvim tarihidir; verisi olmayan saat boş kalır. Yaz saati bitişinde tekrarlanan yerel saat tek hücrededir.
+- **Toplama kapsamı şeridi** seçili aralığın her UTC saatindeki snapshot sayısıdır; snapshot'ı olmayan saat boş görünür. docomo daha seyrek yayımladığı için düşük sayı tek başına veri kaybı anlamına gelmez.
 - **Sistemler ayrı grafiklerde gösterilir.** Şehirler arası saatlik veya günlük örüntü karşılaştırması yapılmaz.
 
 **Sistemler arası karşılaştırma:**
@@ -668,7 +687,7 @@ Hesaplama kuralları:
 - Mutlak toplamlar (bisiklet, boş park yeri) filo büyüklükleri farklı olduğu için tabloda yoktur.
 - Occupancy rate ve dolu istasyon oranı docomo için "karşılaştırılamaz" olarak gösterilir (yukarıdaki "Analitik kullanım notları" bölümü).
 
-**Veri kalitesi uyarıları:**
+**Veri kalitesi uyarıları** (uzun olanlar ilgili kartta "Veri notları" altındadır):
 - **"Veri kalitesi" bölümü** seçili aralıkta mevcut kalite alanlarını sayar:
   - `last_reported_quality` (`OK` / `STALE` / `ANOMALOUS`);
   - `si_matched = false` (SI eşleşmesi yok);
@@ -687,13 +706,15 @@ Hesaplama kuralları:
 
 **Lisans:** Üç kaynağın `license.attribution` metni (sözleşme 9.2), her sayfanın altında değiştirilmeden gösterilir.
 
+**Hata durumu:** Sorgu veya çizim hatasında kullanıcıya kısa bir mesaj gösterilir; ayrıntı uygulama loguna yazılır.
+
 **Performans ve kaynaklar:**
 - **DuckDB bağlantısı:** Bellekte, `st.cache_resource` ile bir kez kurulur. `configure_resources` ile 2 GB bellek ve 4 thread sınırı uygulanır.
 - **Taşma dosyaları:** Proje dizinine değil, sistemin geçici dizinine (`%TEMP%\gbfs-dashboard-duckdb`) yazılır.
 - **Sorgu sonuçları:** `st.cache_data` ile 300 sn (Spark Runner döngüsü) önbellekte tutulur.
 - **Sorgu kapsamı:** Sorgular seçilen sistemle ve `effective_collected_at` tarih aralığıyla sınırlanır; `collected_date` yalnızca alt sınır budaması için kullanılır.
 
-Gerçek veride ölçülen süreler (05.12.2026, 26 milyon SS satırı, ilk çalıştırma):
+Gerçek veride ölçülen süreler (05.12.2026, 26 milyon SS satırı, ilk çalıştırma). Arayüz yenilenmeden önce ölçüldü; SQL sorguları o günden beri değişmedi, yeni arayüz bu yöntemle yeniden ölçülmedi:
 
 | İşlem | Süre |
 | --- | --- |
@@ -702,6 +723,8 @@ Gerçek veride ölçülen süreler (05.12.2026, 26 milyon SS satırı, ilk çal�
 | Harita / istasyon listesi | ~1 sn |
 | İstasyon zaman serisi | ~2 sn |
 | Veri kalitesi (bütün aralık, ASOF görünümü) | ~17 sn |
+
+Tablodaki süreler Streamlit `AppTest` ile, tarayıcı olmadan ölçüldü; tarayıcıda daha uzun sürer. Başsız tarayıcıda tek ölçüm (07.12.2026): ilk açılış 18,6 sn, Veri kalitesi'nin ilk açılışı 29,8 sn, önbellekten yeniden çizim 0,6–2,5 sn. Arayüzün yenilenmeden önceki sürümünde ilk açılış 18,0 sn, Veri kalitesi 27,7 sn ölçüldü.
 
 ## Testler
 
@@ -713,7 +736,7 @@ $env:PYSPARK_PYTHON = (Resolve-Path ".\.venv\Scripts\python.exe").Path   # Spark
 python -m pytest -q                                            # bütün birim testleri
 python -m pytest tests/test_station_status.py -q               # tek dosya
 python -m pytest tests/test_temporal_views.py -q               # DuckDB zamansal katmanı (birkaç saniye)
-python -m pytest tests/test_dashboard.py -q                    # Streamlit dashboard'u (sentetik Parquet + AppTest, ~10 sn)
+python -m pytest tests/test_dashboard.py -q                    # Streamlit dashboard'u (sentetik Parquet + AppTest, ~30 sn)
 $env:GBFS_RUN_INTEGRATION = "1"; python -m pytest -m integration -v   # gerçek GBFS API'lerine bağlanır
 ```
 

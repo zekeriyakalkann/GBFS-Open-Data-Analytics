@@ -361,6 +361,17 @@ def map_points(stations: pd.DataFrame) -> pd.DataFrame:
     return stations[stations["lat"].notna() & stations["lon"].notna()].reset_index(drop=True)
 
 
+MAP_STATUSES = ("available", "empty", "inactive")
+
+
+def map_status(stations: pd.DataFrame) -> pd.Series:
+    """Haritadaki durum: aktif ve bisikletli / aktif ve bisikletsiz / aktif değil (num_bikes_available zorunlu alan)."""
+    status = pd.Series("available", index=stations.index, dtype="object")
+    status[stations["num_bikes_available"] == 0] = "empty"
+    status[~stations["active"].astype(bool)] = "inactive"
+    return status
+
+
 def top_bike_stations(stations: pd.DataFrame, n: int = 15) -> pd.DataFrame:
     active = stations[stations["active"]] if not stations.empty else stations
     return active.sort_values(["num_bikes_available", "station_id"], ascending=[False, True]).head(n)
@@ -378,6 +389,53 @@ def stations_without_docks(stations: pd.DataFrame) -> pd.DataFrame:
     if stations.empty:
         return stations
     return stations[stations["active"] & (stations["num_docks_available"] == 0)]
+
+
+@dataclass(frozen=True)
+class StationDistribution:
+    """Aktif istasyonların dağılımı. bins: lower, upper, stations (doluluk: alt sınır dahil; son aralık %100'ü içerir)."""
+    kind: str               # "fill": istasyon doluluğu; "bikes": bisiklet sayısı
+    bins: pd.DataFrame
+    included: int
+    docks_unknown: int      # num_docks_available NULL: doluluk hesaplanamaz
+    zero_total: int         # bisiklet + boş park yeri = 0: payda 0
+
+
+FILL_BINS = 10
+BIKE_BIN_WIDTHS = (1, 2, 5, 10, 20, 50, 100)
+MAX_BIKE_BINS = 20
+
+
+def station_distribution(stations: pd.DataFrame, system_id: str) -> StationDistribution:
+    """Bir snapshot'taki aktif istasyonların dağılımı (istasyon başına bir gözlem).
+
+    Doluluk = bikes / (bikes + docks), `capacity` payda olarak kullanılmaz. Dock'u NULL veya paydası 0 olan
+    istasyon dağılıma girmez, sayısı ayrıca verilir. DOCK_NOT_COMPARABLE sistemlerinde park yeri semantiği
+    doğrulanmadığı için doluluk yerine bisiklet sayısı dağılımı döner.
+    """
+    active = stations[stations["active"].astype(bool)] if not stations.empty else stations
+    if active.empty:
+        kind = "bikes" if system_id in DOCK_NOT_COMPARABLE else "fill"
+        return StationDistribution(kind, pd.DataFrame(columns=["lower", "upper", "stations"]), 0, 0, 0)
+    bikes = pd.to_numeric(active["num_bikes_available"]).astype("float64")
+    if system_id in DOCK_NOT_COMPARABLE:
+        values = bikes.dropna().astype("int64")
+        top = int(values.max()) if len(values) else 0
+        width = next((w for w in BIKE_BIN_WIDTHS if top // w < MAX_BIKE_BINS), top + 1)
+        index = values // width
+        counts = index.value_counts().reindex(range(top // width + 1), fill_value=0)
+        bins = pd.DataFrame({"lower": [i * width for i in counts.index],
+                             "upper": [(i + 1) * width - 1 for i in counts.index], "stations": counts.to_numpy()})
+        return StationDistribution("bikes", bins, len(values), 0, 0)
+    docks = pd.to_numeric(active["num_docks_available"]).astype("float64")
+    total = bikes + docks
+    usable = total.notna() & (total > 0)
+    # Tamsayı aritmetiği: 3 / 10 gibi sınır değerleri kayan nokta hatasıyla alt aralığa düşmez.
+    index = ((bikes[usable] * FILL_BINS) // total[usable]).astype("int64").clip(upper=FILL_BINS - 1)
+    counts = index.value_counts().reindex(range(FILL_BINS), fill_value=0)
+    bins = pd.DataFrame({"lower": [i / FILL_BINS for i in range(FILL_BINS)],
+                         "upper": [(i + 1) / FILL_BINS for i in range(FILL_BINS)], "stations": counts.to_numpy()})
+    return StationDistribution("fill", bins, int(usable.sum()), int(docks.isna().sum()), int((total == 0).sum()))
 
 
 STATION_SERIES_SQL = """
@@ -433,7 +491,9 @@ def bucket_series(df: pd.DataFrame, value_columns: Iterable[str], freq: str, tim
     data = df.dropna(subset=[time_column])
     if data.empty:
         return pd.DataFrame(columns=out_cols)
-    data = data.assign(bucket=pd.to_datetime(data[time_column], utc=True).dt.floor(freq))
+    # Oranlar None yüzünden object tipinde gelebilir; ortalama için sayısala çevrilir (None → NaN, 0 değil).
+    data = data.assign(bucket=pd.to_datetime(data[time_column], utc=True).dt.floor(freq),
+                       **{col: pd.to_numeric(data[col]) for col in values})
     frames = []
     groups = data.groupby(group_column) if group_column else [(None, data)]
     for key, part in groups:
@@ -451,6 +511,68 @@ def bucket_series(df: pd.DataFrame, value_columns: Iterable[str], freq: str, tim
     return pd.concat(frames, ignore_index=True)[out_cols]
 
 
+SHORT_SEGMENT_SHARE = 0.005     # grafiğin zaman aralığına göre; ~400 piksellik grafikte 2 piksel
+
+
+def line_points(series: pd.DataFrame, value: str) -> pd.DataFrame:
+    """bucket_series çıktısının (tek sistem) çizilebilir noktaları.
+
+    `segment` bu değişkenin kesintisiz dizilerine göre yeniden numaralanır: snapshot'ı olup değeri bilinmeyen
+    aralık da çizgiyi keser. `dot`: çizgi olarak görünmeyen dizinin (tek aralık veya grafiğe göre çok kısa)
+    son noktası; grafikte ayrıca işaretlenir.
+    """
+    observed = (series["snapshots"] > 0) & series[value].notna()
+    out = series.assign(segment=(observed & ~observed.shift(fill_value=False)).cumsum())[observed].copy()
+    if out.empty:
+        return out.assign(dot=pd.Series(dtype=bool))
+    segments = out.groupby("segment")["bucket"]
+    first, last = segments.transform("min"), segments.transform("max")
+    out["dot"] = (out["bucket"] == last) & (last - first <= SHORT_SEGMENT_SHARE * (last.max() - first.min()))
+    return out.reset_index(drop=True)
+
+
+def hourly_heatmap(snapshots: pd.DataFrame, system_id: str, tz_name: str) -> pd.DataFrame:
+    """Tek sistem için yerel takvim tarihi × yerel saat: o saatteki snapshot'ların ortalama total_bikes değeri.
+
+    İlk ve son yerel tarih arasındaki her gün 24 satırdır; verisi olmayan saat NaN kalır (doldurulmaz). Yaz saati
+    bitişinde tekrarlanan yerel saatin iki saati aynı hücrededir; başlangıcında atlanan saat boştur.
+    """
+    columns = ["local_date", "hour", "total_bikes", "snapshots"]
+    part = snapshots[snapshots["system_id"] == system_id].dropna(subset=["effective_collected_at"])
+    if part.empty:
+        return pd.DataFrame(columns=columns)
+    local = pd.to_datetime(part["effective_collected_at"], utc=True).dt.tz_convert(ZoneInfo(tz_name))
+    data = pd.DataFrame({"local_date": local.dt.date, "hour": local.dt.hour,
+                         "total_bikes": pd.to_numeric(part["total_bikes"])})
+    cells = data.groupby(["local_date", "hour"]).agg(total_bikes=("total_bikes", "mean"),
+                                                      snapshots=("total_bikes", "size"))
+    days = [d.date() for d in pd.date_range(data["local_date"].min(), data["local_date"].max(), freq="D")]
+    grid = cells.reindex(pd.MultiIndex.from_product([days, range(24)], names=["local_date", "hour"]))
+    grid["snapshots"] = grid["snapshots"].fillna(0).astype(int)
+    return grid.reset_index()[columns]
+
+
+def hourly_coverage(snapshots: pd.DataFrame, start: date, end: date, now: datetime | None = None) -> pd.DataFrame:
+    """Seçili aralığın her UTC saati için sistem başına snapshot sayısı (verisiz saat 0).
+
+    Aralık [start 00:00Z, end+1 00:00Z) ile sınırlıdır; henüz gelmemiş saatler eksik sayılmaz.
+    """
+    columns = ["system_id", "bucket", "snapshots"]
+    data = snapshots.dropna(subset=["effective_collected_at"])
+    if data.empty:
+        return pd.DataFrame(columns=columns)
+    _, start_ts, end_ts = _window(start, end)
+    hours = pd.to_datetime(data["effective_collected_at"], utc=True).dt.floor("h")
+    now = now or datetime.now(timezone.utc)
+    stop = max(pd.Timestamp(min(now, end_ts - timedelta(hours=1))).floor("h"), hours.max())
+    full = pd.date_range(pd.Timestamp(start_ts), stop, freq="h", name="bucket")
+    frames = []
+    for system_id, part in hours.groupby(data["system_id"]):
+        counts = part.value_counts().reindex(full, fill_value=0)
+        frames.append(pd.DataFrame({"system_id": system_id, "bucket": full, "snapshots": counts.to_numpy()}))
+    return pd.concat(frames, ignore_index=True)[columns]
+
+
 def to_local(ts, tz_name: str):
     """UTC zaman damgasının sistemin yerel saatindeki karşılığı (sources.yaml → timezone)."""
     if ts is None or pd.isna(ts):
@@ -463,6 +585,11 @@ def data_age(latest_ts, now: datetime | None = None) -> timedelta | None:
         return None
     now = now or datetime.now(timezone.utc)
     return now - pd.Timestamp(latest_ts).to_pydatetime()
+
+
+def is_stale(age: timedelta | None) -> bool:
+    """Veri "güncel değil" sayılır mı (yaş bilinmiyorsa evet)."""
+    return age is None or age > STALE_AFTER
 
 
 def format_age(age: timedelta | None) -> str:
