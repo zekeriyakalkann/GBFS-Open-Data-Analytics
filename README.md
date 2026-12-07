@@ -4,7 +4,7 @@ Büyük Veri ve Açık Veri Analitiği dersi projesi. Üç şehrin bisiklet payl
 
 **Teknik referans:** [GBFS_Nihai_Veri_Sozlesmesi.md](GBFS_Nihai_Veri_Sozlesmesi.md) (v1.7). Şema, dönüşüm, zaman damgası, kalite, lisans, Kafka mesaj, sürekli çalışma, Raw Message Layer, Station Information ve Station Status işlenmiş katmanı ile DuckDB zamansal katmanı kuralları bu belgede tanımlıdır. Kod ve yapılandırma bu belgeye uymalıdır. Önceki sürümler değiştirilmeden [v1.6](GBFS_Nihai_Veri_Sozlesmesi_v1.6.md), [v1.5](GBFS_Nihai_Veri_Sozlesmesi_v1.5.md), [v1.4](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md), [v1.3](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md), [v1.2](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md), [v1.1](GBFS_Nihai_Veri_Sozlesmesi_v1.1.md) ve [v1.0](GBFS_Nihai_Veri_Sozlesmesi_v1.0.md) dosyalarında saklanır; değişiklikler sözleşmenin 16. bölümündedir.
 
-**Durum:** Gün 9 – Şunlar çalışıyor:
+**Durum:** Gün 12 – Uçtan uca doğrulama (GBFS → Collector → Kafka → Spark → Parquet → DuckDB → Streamlit) 06.12.2026'da tamamlandı. Sonuç: **PASS WITH WARNINGS**. Kritik veri bütünlüğü sorunu bulunmadı; veri kaybı, mükerrer satır veya içerik çakışması yok. Uyarılar çalışma ortamıyla ilgilidir (bkz. "Testler" → `PYSPARK_PYTHON` ve "Streamlit dashboard" → `--server.address`). Şunlar çalışıyor:
 - Collector (tek seferlik), Kafka producer, teslimat takibi ve replay.
 - Sürekli çalışma: Collector Service (otomatik replay dahil) ve Spark Runner.
 - Spark 4.2.0 ortamında Raw Message Layer (Kafka → Parquet), Station Information ve Station Status işlenmiş katmanları (Raw Message Layer → Parquet).
@@ -321,10 +321,13 @@ python -m src.scheduler.spark_runner --reset-breaker all  # açık devre kesicil
   - Spark'ın ham çıktısı: `logs/spark_output-YYYYMMDD.log`. İkisi de UTC günü ile adlandırılır ve 14 gün saklanır.
   - Durum ve devre kesiciler: `logs/status/spark.json`.
 - **Çıkış kodları:** `0` düzgün durdu · `2` yapılandırma hatası · `3` başka bir runner çalışıyor.
-- **Birleşik pilot (28.11.2026, ~73 dk, Collector Service ile birlikte):**
-  - 15/15 döngü başarılı; döngü süresinin medyanı 146,8 sn.
-  - Toplanan bir kayıt yaklaşık 2–6 dakika içinde işlenmiş katmanda.
-  - Veri kaybı veya checkpoint tutarsızlığı yok.
+- **Gün 12 kontrollü pilotu (06.12.2026; Collector Service 30 dk, Spark Runner 40 dk, `56344a0` sonrası kod):**
+  - 8/8 döngü başarılı. 300 sn aralık aşılmadı, bu testte slot atlanmadı, sonda işlenmemiş mesaj kalmadı.
+  - Veri içeren döngüler 227–251 sn sürdü (tipik ~228 sn; ilk döngü 266 sn). `processed_ss` aşaması ~118–142 sn.
+  - Toplamadan işlenmiş katmana gecikme: en az 173 sn, en fazla 436 sn, medyan 294 sn.
+  - Veri kaybı, mükerrer satır veya checkpoint tutarsızlığı yok.
+- **`56344a0` etkisi:** Station Status aşamasında daha önce yazılmış snapshot'ların araması yalnızca batch'teki anahtarlarla sınırlandı. 72 saatlik çalışmanın sonunda eski kodla `processed_ss` ~240 sn, döngü ~350–360 sn sürüyor ve 300 sn aralığı aşıyordu; Gün 12'de `processed_ss` ~118–142 sn.
+- **Birleşik pilot (28.11.2026, ~73 dk, Collector Service ile birlikte; tarihsel):** 15/15 döngü başarılı; döngü süresinin medyanı 146,8 sn. O günkü veri hacmi küçüktü; bu değer güncel performansı göstermez.
 
 ### Raw Message Layer (Kafka → Parquet)
 
@@ -593,7 +596,7 @@ Gün 9.5'teki hazırlık incelemesinin (28.11.2026, salt okunur) kalıcı sonuç
 | Toplama ve yayın zamanları, gecikme, SI yaşı | Karşılaştırılabilir |
 | Kullanılabilir bisiklet (`num_bikes_available`) | İstasyon başına değer ve zaman içindeki eğilim karşılaştırılabilir. Mutlak toplam karşılaştırılamaz, çünkü filo büyüklükleri farklı. |
 | Bisikletsiz istasyon payı (`bikes = 0`) | Çekinceyle karşılaştırılabilir. docomo'da `is_installed` / `is_renting` her zaman `true`; kapalı istasyonlar ayırt edilemez. |
-| İstasyon sayısı | Ham sayı karşılaştırılabilir. Etkin istasyon sayısı kısmen: Citi Bike beslemesinde kurulu olmayan 40 istasyon var; docomo bayrakları doğrulanmadı. |
+| İstasyon sayısı | Ham sayı karşılaştırılabilir. Etkin istasyon sayısı kısmen: Citi Bike beslemesinde kurulu olmayan istasyonlar var (Gün 9'da 40; sayı gözlem dönemine göre değişir); docomo bayrakları doğrulanmadı. |
 | Boş yuvaya dayalı ölçüler (toplam boş yuva, doluluk oranı, dolu istasyon payı) | **docomo için karşılaştırılamaz.** docomo `num_docks_available` diğer kaynaklardan farklı davranıyor; semantiği doğrulanmadı. |
 | `last_reported` kalite oranları (`STALE`, `ANOMALOUS`) | **Karşılaştırılamaz.** docomo'da yaş her zaman 0 (sözleşme 7, kural 4). Citi Bike `ANOMALOUS` satırları yer tutucu değerden geliyor. |
 | `capacity_exceeded` | **Karşılaştırılamaz.** docomo'da fiziksel anlamı yok (sözleşme 10.2, 15.7); Bicing incelenmedi. |
@@ -620,8 +623,10 @@ Gün 9.5'teki hazırlık incelemesinin (28.11.2026, salt okunur) kalıcı sonuç
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-streamlit run src/dashboard/app.py          # http://localhost:8501
+python -m streamlit run src/dashboard/app.py --server.address 127.0.0.1   # http://localhost:8501
 ```
+
+`--server.address 127.0.0.1` ile sunucu yalnızca yerel arayüzü (localhost) dinler; dashboard'a yalnızca bu bilgisayardan `http://localhost:8501` adresiyle erişilir. Bu parametre verilmezse Streamlit bütün ağ arayüzlerini dinler ve aynı ağdaki başka cihazlar da dashboard'a erişebilir. Dashboard'u durdurmak için çalıştığı terminalde `Ctrl+C` kullanılır.
 
 `GBFS_DASHBOARD_PROCESSED_DIR` ortam değişkeni verilirse işlenmiş veri bu dizinden okunur (varsayılan `config/settings.yaml` → `paths.processed`). Testler bu değişkeni sentetik veriye yöneltmek için kullanır.
 
@@ -704,6 +709,7 @@ Birim testleri Windows'ta, `.venv` etkin bir PowerShell'de çalıştırılır (p
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
+$env:PYSPARK_PYTHON = (Resolve-Path ".\.venv\Scripts\python.exe").Path   # Spark worker'ı .venv Python'unu kullanır (yalnızca bu oturum)
 python -m pytest -q                                            # bütün birim testleri
 python -m pytest tests/test_station_status.py -q               # tek dosya
 python -m pytest tests/test_temporal_views.py -q               # DuckDB zamansal katmanı (birkaç saniye)
@@ -722,7 +728,7 @@ $env:GBFS_RUN_INTEGRATION = "1"; python -m pytest -m integration -v   # gerçek 
   - kapasite durumları;
   - doğrulama betiği;
   - Parquet dosyalarının değişmediği.
-- **Venv:** `.venv` etkin değilse Spark'ın Python worker'ı sistemdeki başka bir Python'u seçebilir.
+- **Venv ve `PYSPARK_PYTHON`:** `PYSPARK_PYTHON` tanımlı değilse Spark'ın Python worker'ı `PATH`'teki `python`'u başlatır. Bu, `.venv`'dekinden farklı bir sürümse (ör. `PATH`'te 3.15, `.venv`'de 3.13) Spark testleri `PYTHON_VERSION_MISMATCH` hatasıyla düşer. Bu yüzden testlerden önce yukarıdaki komutla `PYSPARK_PYTHON` geçici olarak `.venv` Python'una yöneltilir. Ayar yalnızca o PowerShell oturumunda ve oradan başlatılan süreçlerde geçerlidir; sistem genelinde kalıcı ortam değişkeni veya `PATH` değişikliği önerilmez.
 - **Entegrasyon testi:** Varsayılan olarak atlanır; gerçek GBFS API'lerine bağlanır.
 - **Gün 7 (28.11.2026):** 323 test geçti, 1 test (entegrasyon) atlandı. Tam çalıştırma yaklaşık 11 dakika sürer. Gün 5 sonunda 299 test geçmişti; fark `tests/test_temporal_views.py`'deki 24 testtir.
 - **Gün 9 (28.11.2026):** 619 test geçti, 1 test (entegrasyon) atlandı (toplam 620). Gün 7'den sonra eklenenler:
@@ -743,7 +749,7 @@ Aşağıdakiler **henüz uygulanmadı** veya bilinen sınırlamadır:
 | Konu | Durum / sözleşme |
 | --- | --- |
 | `is_installed` / `is_renting` / `is_returning` çapraz analizi | Veri kalitesi aşaması (sözleşme 14.10/5) |
-| Kalıcı veri kalite tablosu ve kalıcı ret kayıtları | Şu an yalnızca batch özeti (standart çıktı) ve ham katmandan yeniden hesaplama (sözleşme 8.4, 13.7, 13.10/2). `si_matched = false` ve `capacity_exceeded = true` satırları `station_status_si_asof` görünümünde var, ama bunları sayan bir rapor yok (sözleşme 8.4, 15.10/3). |
+| Kalıcı veri kalite tablosu ve kalıcı ret kayıtları | Şu an yalnızca batch özeti (standart çıktı) ve ham katmandan yeniden hesaplama (sözleşme 8.4, 13.7, 13.10/2). `si_matched = false` ve `capacity_exceeded` değerleri `station_status_si_asof` görünümünde var. Streamlit dashboard'unun "Veri kalitesi" bölümü bunları seçili tarih aralığı için sistem bazında sayar ve gösterir; ayrı ve kalıcı bir veri kalite raporu dosyası üretilmez (sözleşme 8.4, 15.10/3). |
 | Boş katmanda DuckDB görünümleri | Bir feed'in Parquet dizininde hiç dosya yoksa `create_temporal_views` hata verir (`IO Error: No files found`); temiz kurulumda ilk işlemeden önce kullanılamaz (sözleşme 15.10/1) |
 | Kalıcı DuckDB veritabanı | Yok; görünümler her bağlantıda yeniden kurulur, `data/warehouse/` boş (sözleşme 15.10/2) |
 | Geç gelen erken kopyanın gerçek veride gözlenmesi | 28.11.2026 verisinde yok; `effective_collected_at` davranışı yalnızca sentetik testlerle doğrulandı (sözleşme 15.9, 15.10/4) |
@@ -752,9 +758,9 @@ Aşağıdakiler **henüz uygulanmadı** veya bilinen sınırlamadır:
 | Kafka saklama süresi (7 gün) dolmuş mesajların kurtarılması | Strateji yok; Raw Message Layer `failOnDataLoss=true` ile durur (sözleşme 11.5, 12.7, 13.10/7) |
 | Streamlit dashboard | Gün 11'de eklendi ("Streamlit dashboard" bölümü). Veri kalitesi bölümü bütün aralıkta ~17 sn sürer (ASOF görünümü her sorguda Parquet'i tarar); sonuç önbellekte tutulur. |
 | docomo `capacity_exceeded` | Hesaplama ve değerler değişmez; fiziksel kapasite ihlali olarak yorumlanamaz. Kaynak semantiği uyarısıyla gösterim ve sağlayıcı semantiğinin doğrulanması açık (sözleşme 10.2, 15.10/7). |
-| Citi Bike `last_reported = 86400` (40 istasyon) | `ANOMALOUS` olarak kalır. Raporlamada ayrı alt grup olarak gösterilmesi karar bekliyor (sözleşme 10.2, 14.10/6). |
+| Citi Bike `last_reported = 86400` | `ANOMALOUS` olarak kalır. İstasyon sayısı sabit değildir, gözlem dönemine göre değişir: Gün 9'da (28.11.2026) 40 istasyon; Gün 12 kontrollü pilotunda (06.12.2026) 42 istasyon × 30 snapshot = 1.260 `ANOMALOUS` satır. Raporlamada ayrı alt grup olarak gösterilmesi karar bekliyor (sözleşme 10.2, 14.10/6). |
 | Zamansal analiz için veri hacmi | 28.11.2026 itibarıyla yetersiz; günlük ve günler arası analiz için birkaç günlük kesintisiz toplama gerekiyor (aşağıdaki "Analitik kullanım notları" bölümü) |
-| Spark Runner döngü süresi | Birleşik pilotta medyan 146,8 sn (300 sn aralığın %49'u). Station Status aşaması veri büyüdükçe uzuyor, çünkü her batch'te işlenmiş katmanın tamamı okunuyor. Uzun vadeli büyüme ölçülmedi. |
+| Spark Runner döngü süresi | Gün 12 kontrollü pilotunda (06.12.2026, `56344a0` sonrası) veri içeren döngüler 227–251 sn (tipik ~228 sn, 300 sn aralığın ~%76'sı), `processed_ss` ~118–142 sn; aralık aşılmadı ve slot atlanmadı. Döngü aralığın yarısını aştığı için her döngüde WARNING yazılır. Uzun vadeli büyüme ölçülmedi (bkz. "Spark Runner"). |
 | `spark_output` log büyüklüğü | Pilotta günde yaklaşık 32 MB'lık büyüme hızı (lineer hesap); 14 gün saklanır |
 
 ## Windows ve Docker ortamlarının ayrımı
@@ -763,7 +769,7 @@ Proje iki ayrı çalışma ortamı kullanır:
 
 | | Windows geliştirme ortamı | Docker Linux container ortamı |
 | --- | --- | --- |
-| Neler çalışır | Python 3.13 (`.venv`), VS Code, PySpark paketi, Java 21, DuckDB zamansal görünümleri (`src/analytics/`), Collector Service ve Spark Runner (`src/scheduler/`) | Kafka (`gbfs-kafka-1`), Spark (`gbfs-spark-spark-1`); Spark Runner'ın başlattığı Spark işleri |
+| Neler çalışır | Python 3.13 (`.venv`), VS Code, PySpark paketi, Java 21, DuckDB zamansal görünümleri (`src/analytics/`), Collector Service ve Spark Runner (`src/scheduler/`), Streamlit dashboard'u (`src/dashboard/`) | Kafka (`gbfs-kafka-1`), Spark (`gbfs-spark-spark-1`); Spark Runner'ın başlattığı Spark işleri |
 | İşletim sistemi | Windows 11 | Linux (Docker Desktop'ın WSL2 sanal makinesi) |
 | Kafka adresi | `localhost:9092` | `kafka:29092` |
 | Dosya yolları | `C:\Users\...\GBFS\...` | Container içi yollar, ör. `/opt/kafka`, `/var/lib/kafka/data` |
@@ -779,7 +785,7 @@ Spark işleri Docker'da çalışır. Aşağıdaki riskler yalnızca Windows'ta y
 | Risk | Belirti | Gerekli önlem |
 | --- | --- | --- |
 | `HADOOP_HOME` tanımlı değil; `winutils.exe` ve `hadoop.dll` yok | Spark yerel diske Parquet veya checkpoint yazarken `NativeIO` / `HADOOP_HOME and hadoop.home.dir are unset` hatası verir. | PySpark'ın içerdiği Hadoop sürümüyle uyumlu `winutils.exe` ve `hadoop.dll` dosyaları gerekir. `HADOOP_HOME` bunların bulunduğu klasörü göstermelidir. |
-| Sistemin varsayılan Python'u 3.13 değil | Spark worker süreci farklı bir Python başlatırsa sürüm uyuşmazlığı hatası çıkar. | `PYSPARK_PYTHON` ve `PYSPARK_DRIVER_PYTHON` değişkenleri `.venv` içindeki Python'u göstermelidir. |
+| Sistemin varsayılan Python'u 3.13 değil (ör. `PATH`'te 3.15) | `PYSPARK_PYTHON` tanımlı değilse Spark worker süreci `PATH`'teki Python'u başlatır; sürüm `.venv`'dekinden farklıysa testler `PYTHON_VERSION_MISMATCH` hatasıyla düşer. | Testlerden önce `PYSPARK_PYTHON` geçici olarak `.venv` Python 3.13'e yöneltilir (bkz. "Testler"). Ayar yalnızca o PowerShell oturumunda geçerlidir. Testler için `PYSPARK_DRIVER_PYTHON` gerekmez. Sistem genelinde kalıcı `PATH` veya ortam değişkeni değişikliği önerilmez. |
 | `JAVA_HOME` tanımlı değil | Spark, `PATH` üzerindeki Java'yı kullanır. Birden fazla JDK varsa yanlış sürüm seçilebilir. | `JAVA_HOME` değişkenini JDK 17 veya 21 klasörüne ayarlayın. Boş değerle tanımlamayın. |
 | Yolda boşluk (ör. `C:\Users\Ad Soyad\...`) | Spark'ın Windows başlatma betikleri boşluk içeren yollarda hata verebilir. | Hata görülürse proje veya `SPARK_HOME` / `HADOOP_HOME` klasörlerini boşluksuz bir yola taşıyın. |
 | Spark'ın Kafka'dan okuması | Kafka connector `pip` ile kurulmaz; `spark-sql-kafka-0-10_2.13` JAR'ı çalışma anında Maven Central'dan indirilir. | Spark Docker'da çalışır (bkz. "Spark (Docker)"). Connector Spark ile aynı sürümdedir (4.2.0) ve `gbfs_spark-ivy` önbelleğinde tutulur. İlk çalıştırmada internet gerekir. |
@@ -796,6 +802,8 @@ Spark işleri Docker'da çalışır. Aşağıdaki riskler yalnızca Windows'ta y
   - `quality`: `last_reported` kalite eşikleri ve bilinen istasyon istisnaları (şu an boş)
   - `scheduler`: yalnızca Collector Service ve Spark Runner okur. Spark aralığı 300 sn, aşama zaman aşımı 900 sn, başarısız SI'nın yeniden denenmesi 900 sn, Kafka'ya yeniden bağlanma 60 sn, otomatik replay kontrolü 900 sn ve en küçük yaş 300 sn, en az boş disk 20 GiB, log saklama 14 gün
 - **`docker-compose.yml`:** Kafka servisi; listener'lar, KRaft ayarları ve named volume tanımı.
+- **`docker-compose.spark.yml`:** Spark servisi (ayrı compose projesi `gbfs-spark`); `gbfs_default` ağına katılım, bind mount'lar (`data/processed`, `checkpoint/`), 3 GB bellek sınırı ve `gbfs_spark-ivy` önbelleği.
+- **`docker/spark/spark-defaults.conf`:** Spark container varsayılanları (`SPARK_CONF_DIR`): `local[2]`, driver belleği 1536 MB, ivy önbellek yolu, UTC oturum saat dilimi.
 - **`.env`:** Gizli veya ortama özel değerler (Kafka bağlantısı, Windows/Spark yolları). Depoya eklenmez.
 
 ## Lisans ve kaynak gösterme
