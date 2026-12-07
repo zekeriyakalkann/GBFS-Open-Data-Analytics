@@ -2,17 +2,35 @@
 
 Büyük Veri ve Açık Veri Analitiği dersi projesi. Üç şehrin bisiklet paylaşım sistemlerinden GBFS 2.3 verisi toplanır, akış hattıyla işlenir, analiz edilir ve görselleştirilir.
 
+**Kapsam:** New York (Citi Bike), Tokyo (docomo bike share) ve Barselona (Bicing) sistemlerinin `station_information` ve `station_status` beslemeleri. Ham yanıtlar değiştirilmeden saklanır; işlenmiş katmanlar ortak bir şemaya dönüştürülür. Sistemler yalnızca karşılaştırılabilir ölçülerle yan yana gösterilir ("Analitik kullanım notları" bölümü). Tahmin modeli ve bulut dağıtımı yoktur; proje tek bir bilgisayarda, Docker ile çalışır. Windows 11 üzerinde geliştirildi ve doğrulandı; "Kurulum" bölümünde macOS / Linux için Python ortamı adımları da vardır.
+
 **Teknik referans:** [GBFS_Nihai_Veri_Sozlesmesi.md](GBFS_Nihai_Veri_Sozlesmesi.md) (v1.7). Şema, dönüşüm, zaman damgası, kalite, lisans, Kafka mesaj, sürekli çalışma, Raw Message Layer, Station Information ve Station Status işlenmiş katmanı ile DuckDB zamansal katmanı kuralları bu belgede tanımlıdır. Kod ve yapılandırma bu belgeye uymalıdır. Önceki sürümler değiştirilmeden [v1.6](GBFS_Nihai_Veri_Sozlesmesi_v1.6.md), [v1.5](GBFS_Nihai_Veri_Sozlesmesi_v1.5.md), [v1.4](GBFS_Nihai_Veri_Sozlesmesi_v1.4.md), [v1.3](GBFS_Nihai_Veri_Sozlesmesi_v1.3.md), [v1.2](GBFS_Nihai_Veri_Sozlesmesi_v1.2.md), [v1.1](GBFS_Nihai_Veri_Sozlesmesi_v1.1.md) ve [v1.0](GBFS_Nihai_Veri_Sozlesmesi_v1.0.md) dosyalarında saklanır; değişiklikler sözleşmenin 16. bölümündedir.
 
-**Durum:** Gün 12 – Uçtan uca doğrulama (GBFS → Collector → Kafka → Spark → Parquet → DuckDB → Streamlit) 06.12.2026'da tamamlandı. Sonuç: **PASS WITH WARNINGS**. Kritik veri bütünlüğü sorunu bulunmadı; veri kaybı, mükerrer satır veya içerik çakışması yok. Uyarılar çalışma ortamıyla ilgilidir (bkz. "Testler" → `PYSPARK_PYTHON` ve "Streamlit dashboard" → `--server.address`). Şunlar çalışıyor:
+**Durum:** Teknik geliştirme tamamlandı. Şunlar çalışıyor:
 - Collector (tek seferlik), Kafka producer, teslimat takibi ve replay.
 - Sürekli çalışma: Collector Service (otomatik replay dahil) ve Spark Runner.
 - Spark 4.2.0 ortamında Raw Message Layer (Kafka → Parquet), Station Information ve Station Status işlenmiş katmanları (Raw Message Layer → Parquet).
 - DuckDB zamansal katmanı (`effective_collected_at` ve SI–SS ASOF LEFT JOIN görünümleri).
+- Streamlit dashboard'u.
 
-Kaynakların veri kalitesi incelendi (aşağıdaki "Kaynak veri kalitesi gözlemleri" bölümü). Henüz kalıcı veri kalite raporu yok.
+**72 saatlik toplama testi (02–05.12.2026):** 12.975 çekimin 12.962'si başarılı, 13'ü başarısız oldu. Başarılı çekimlerin hepsi Kafka'ya teslim edildi; başarısız çekimler Kafka'ya gönderilmedi.
 
-**Gün 11:** Streamlit dashboard'u eklendi (aşağıdaki "Streamlit dashboard" bölümü).
+**Uçtan uca pilot (06.12.2026; GBFS → Collector → Kafka → Spark → Parquet → DuckDB → Streamlit):** Sonuç **PASS WITH WARNINGS**. Bu pilotta kritik veri bütünlüğü sorunu bulunmadı; veri kaybı, mükerrer satır veya içerik çakışması yok. Bu sonuç yalnızca pilota aittir, 72 saatlik testi kapsamaz. Uyarılar çalışma ortamıyla ilgilidir (bkz. "Testler" → `PYSPARK_PYTHON` ve "Streamlit dashboard" → `--server.address`). Ayrıntılar: "Doğrulama sonuçları".
+
+**Nerede ne var:**
+
+| Konu | Bölüm |
+| --- | --- |
+| Mimari ve veri akışı | [Sistem mimarisi ve veri akışı](#sistem-mimarisi-ve-veri-akışı) |
+| Kurulum ve başlatma | [Kurulum](#kurulum), [Uçtan uca çalıştırma](#uçtan-uca-çalıştırma) |
+| Toplama ve Kafka | [Kafka (Docker)](#kafka-docker), [Collector ve Kafka akışı](#collector-ve-kafka-akışı) |
+| İşleme | [Spark (Docker)](#spark-docker), [DuckDB zamansal katmanı](#duckdb-zamansal-katmanı) |
+| Dashboard | [Streamlit dashboard](#streamlit-dashboard) |
+| Testler ve sonuçlar | [Testler](#testler), [Doğrulama sonuçları](#doğrulama-sonuçları) |
+| Veri kalitesi ve yorum | [Kaynak veri kalitesi gözlemleri](#kaynak-veri-kalitesi-gözlemleri-gün-9-28112026), [Analitik kullanım notları](#analitik-kullanım-notları) |
+| Sınırlamalar | [Bilinen sınırlamalar ve açık konular](#bilinen-sınırlamalar-ve-açık-konular) |
+| Yapılandırma ve lisans | [Yapılandırma](#yapılandırma), [Lisans ve kaynak gösterme](#lisans-ve-kaynak-gösterme) |
+| Şema, kurallar ve değişiklik geçmişi | [Veri sözleşmesi v1.7](GBFS_Nihai_Veri_Sozlesmesi.md) |
 
 ## Veri kaynakları
 
@@ -23,6 +41,45 @@ Kaynakların veri kalitesi incelendi (aşağıdaki "Kaynak veri kalitesi gözlem
 | `bicing` | Bicing | Barselona, İspanya | Europe/Madrid | `en` | 2.3 | Doğrulanmadı |
 
 Endpoint adresleri, lisans bağlantıları ve kaynak gösterme metinleri `config/sources.yaml` dosyasındadır. Kaynakların hiçbiri API anahtarı veya özel istek başlığı istemez.
+
+## Sistem mimarisi ve veri akışı
+
+```
+GBFS API (3 sistem)
+   │  HTTP: station_status 60 sn, station_information 24 saat
+   ▼
+Collector Service ──> data/raw (orijinal JSON + .meta.json)
+   │  aynı gövde, değiştirilmeden
+   ▼
+Kafka (gbfs.station_information.raw, gbfs.station_status.raw)
+   │  Spark Runner, 300 sn'de bir
+   ▼
+Raw Message Layer (Parquet, mesajlar olduğu gibi)
+   │  doğrulama, tip dönüşümü, tekilleştirme
+   ▼
+Station Information ve Station Status işlenmiş katmanları (Parquet)
+   │  okuma anında, bellekte
+   ▼
+DuckDB zamansal görünümleri (effective_collected_at, SI–SS ASOF LEFT JOIN)
+   │  salt okunur
+   ▼
+Streamlit dashboard'u
+```
+
+| Bileşen | Nerede çalışır | Kod | Ayrıntı |
+| --- | --- | --- | --- |
+| Collector Service, replay | Windows, `.venv` | `src/collectors/`, `src/kafka/`, `src/scheduler/` | "Collector ve Kafka akışı" |
+| Kafka | Docker (`gbfs-kafka-1`) | `docker-compose.yml` | "Kafka (Docker)" |
+| Spark işleri | Docker (`gbfs-spark-spark-1`) | `src/processors/` | "Spark (Docker)" |
+| Spark Runner (işleri başlatır) | Windows, `.venv` | `src/scheduler/spark_runner.py` | "Spark Runner" |
+| DuckDB görünümleri | Windows, `.venv` | `src/analytics/` | "DuckDB zamansal katmanı" |
+| Dashboard | Windows, `.venv` | `src/dashboard/` | "Streamlit dashboard" |
+
+- **Önce disk, sonra Kafka:** Kafka kapalıyken de ham veri kaydedilir; teslim edilemeyen kayıtlar replay ile gönderilir.
+- **En az bir kez teslimat:** Mükerrer mesajlar Raw Message Layer'da korunur, işlenmiş katmanlarda ayıklanır.
+- **Anlık değildir:** Toplamadan işlenmiş katmana gecikme Gün 12 ölçümünde medyan 294 sn'dir (173–436 sn). Dashboard sorgu sonuçlarını ayrıca 300 sn önbellekte tutar.
+
+Kuralların tamamı veri sözleşmesinin 2. ve 11–15. bölümlerindedir.
 
 ## Teknolojiler
 
@@ -42,7 +99,7 @@ GBFS/
 │   ├── kafka/              # Kafka producer, teslimat durumu ve replay
 │   ├── scheduler/          # Sürekli çalışma: Collector Service, otomatik replay, Spark Runner
 │   ├── processors/         # Spark işleme (raw_messages.py: Raw Message Layer; station_information.py, station_status.py: işlenmiş katmanlar)
-│   ├── storage/            # Parquet ve DuckDB yazma/okuma (henüz boş)
+│   ├── storage/            # Ayrılmış, kullanılmıyor (yalnızca boş __init__.py)
 │   ├── analytics/          # DuckDB zamansal katmanı (temporal_views.py: görünümler; verify_temporal_views.py: doğrulama)
 │   └── dashboard/          # Streamlit dashboard'u (app.py: sayfa düzeni; charts.py: renkler ve grafikler; queries.py: sorgular ve metrikler)
 ├── data/
@@ -53,7 +110,7 @@ GBFS/
 ├── tests/                  # pytest testleri
 ├── docker/
 │   └── spark/              # spark-defaults.conf, Kafka smoke test'i, Raw Message Layer, SI ve SS doğrulama/test betikleri
-├── checkpoint/             # Spark streaming checkpoint'leri (depoya eklenmez)
+├── checkpoint/             # Spark streaming checkpoint'leri (depoya eklenmez; temiz kurulumda elle oluşturulur)
 ├── .streamlit/             # Dashboard teması (config.toml)
 ├── .venv/                  # Python sanal ortamı (depoya eklenmez)
 ├── docker-compose.yml      # Kafka servisi (KRaft, tek broker)
@@ -104,6 +161,47 @@ cp .env.example .env
 ```
 
 Kurulumdan sonra `.env` dosyasındaki Kafka değerlerini ortamınıza göre gözden geçirin. Gizli değerleri yalnızca `.env` dosyasına yazın.
+
+**Spark için bir kez** (Windows PowerShell; proje kökünde, Docker Desktop açıkken). Bu adımlar PowerShell için yazılmıştır; dizini oluşturan `New-Item` komutu PowerShell'e özgüdür:
+
+```powershell
+docker pull spark:4.2.0-java21-python3
+New-Item -ItemType Directory -Force checkpoint
+```
+
+- Spark compose dosyası imajı kendisi indirmez (`pull_policy: never`); imaj yerelde yoksa container başlamaz.
+- `checkpoint/` depoda yoktur ve compose onu oluşturmaz (`create_host_path: false`); dizin yoksa container başlamaz.
+- Kafka imajı `docker compose up -d` ile kendiliğinden indirilir.
+
+## Uçtan uca çalıştırma
+
+Bütün hattı başlatmak için sıra aşağıdadır. Her adımın ayrıntısı kendi bölümündedir.
+
+**1. Servisler** (proje kökünde):
+
+```powershell
+docker compose up -d                                # Kafka; "healthy" olmasını bekleyin (docker compose ps)
+docker compose -f docker-compose.spark.yml up -d    # Spark
+```
+
+**2. Üç ayrı PowerShell penceresinde**, her birinde `.venv` etkin (`.\.venv\Scripts\Activate.ps1`):
+
+```powershell
+python -m src.scheduler.collector_service                                  # toplama
+python -m src.scheduler.spark_runner                                       # işleme, 300 sn'de bir
+python -m streamlit run src/dashboard/app.py --server.address 127.0.0.1    # http://localhost:8501
+```
+
+- Temiz kurulumda dashboard'u ilk Spark döngüsü bittikten sonra açın; işlenmiş veri yokken gösterecek bir şey yoktur.
+- Daha önce toplanmış veriyi görmek için yalnızca dashboard yeterlidir; Kafka ve Spark gerekmez.
+- Açık sayfa kendiliğinden yenilenmez. Yeni veri için kenar çubuğundaki **Önbelleği temizle ve yenile** düğmesi kullanılır.
+
+**Durdurma:** Önce Collector Service'i `Ctrl+C` ile durdurun. Kalan mesajların işlenmesi için Spark Runner'ın bir döngü daha tamamlamasını bekleyip onu ve dashboard'u da `Ctrl+C` ile durdurun. Sonra container'ları durdurun; veri ve checkpoint'ler korunur:
+
+```powershell
+docker compose -f docker-compose.spark.yml stop
+docker compose stop
+```
 
 ## Kafka (Docker)
 
@@ -571,7 +669,7 @@ Ayrıntılar, ölçümler ve doğrulanmayan yorumlar sözleşmenin 10.2 bölüm�
 
 | Kaynak | Gözlem (ölçüm) | Doğrulanmayan | Sonuç |
 | --- | --- | --- | --- |
-| docomo | `capacity`, aynı andaki `bikes + docks` toplamına 5 SI snapshot'ının hepsinde eşit (9.675 / 9.675 satır). Değer sık değişiyor. `capacity_exceeded` 28.269 satır; oran SI yaşlandıkça %0'dan yaklaşık %21,6'ya çıkıyor. | Sağlayıcının (docomo / ODPT) alan tanımı okunmadı. Alanın GBFS 2.3'teki fiziksel kapasite anlamıyla uyuşmadığı bir çıkarımdır. | Hesaplama değişmez; değerler NULL yapılmaz, silinmez. `capacity_exceeded` **fiziksel kapasite ihlali olarak yorumlanamaz.** Raporlarda kaynak semantiği uyarısıyla gösterilmesi değerlendirilecek (sözleşme 15.10/7). |
+| docomo | `capacity`, aynı andaki `bikes + docks` toplamına 5 SI snapshot'ının hepsinde eşit (9.675 / 9.675 satır). Değer sık değişiyor. `capacity_exceeded` 28.269 satır; oran SI yaşlandıkça %0'dan yaklaşık %21,6'ya çıkıyor. | Sağlayıcının (docomo / ODPT) alan tanımı okunmadı. Alanın GBFS 2.3'teki fiziksel kapasite anlamıyla uyuşmadığı bir çıkarımdır. | Hesaplama değişmez; değerler NULL yapılmaz, silinmez. `capacity_exceeded` **fiziksel kapasite ihlali olarak yorumlanamaz.** Dashboard bu ölçüyü kaynak semantiği uyarısıyla gösterir; sağlayıcının alan tanımının doğrulanması açıktır (sözleşme 15.10/7). |
 | Citi Bike | 40 istasyonda `last_reported_raw = 86400` (1970-01-02T00:00:00Z); 4.272 satır `ANOMALOUS`. Bu satırların hepsinde `is_installed`, `is_renting` ve `is_returning` false; bisiklet ve boş yuva 0. Kalite sınıflandırması bağımsız hesapla aynı. | Kaynağın bu değeri neden kullandığı belgelenmedi. Kurulu olmayan istasyonlar için bir yer tutucu olduğu bir çıkarımdır. | `ANOMALOUS` sınıflandırması değişmez; `last_reported` NULL yapılmaz. Raporlama aşamasında ayrı bir alt grup olarak gösterilebilir; karar sözleşme 14.10/6'da bekliyor. |
 | Citi Bike | `capacity_exceeded` 343 satır. Aşım 1–3; 152 istasyonda ve aralıklı. En çok W 54 St & 6 Ave'de (107 snapshot'ın 71'inde). `capacity` neredeyse sabit; GBFS fiziksel kapasite tanımıyla uyumlu. | Küçük aşımların nedeni (yayımlanan kapasitenin düşük olması veya e-bisiklet sayımı) belirlenemedi. | Kontrol korunur ve fiziksel kapasite tutarlılığı olarak yorumlanır. |
 
@@ -579,9 +677,15 @@ Bicing ayrıca incelenmedi.
 
 ## Analitik kullanım notları
 
-Gün 9.5'teki hazırlık incelemesinin (28.11.2026, salt okunur) kalıcı sonuçları. Analiz kodu, metrik görünümü veya yeni veri katmanı henüz yok.
+Gün 9.5'teki hazırlık incelemesinin (28.11.2026, salt okunur) kalıcı sonuçları. Ayrı bir metrik görünümü veya veri katmanı yoktur.
 
-- **Ana kaynak:** `station_status_si_asof`. SS alanlarını, `effective_collected_at`'i, eşleşen SI'dan gelen `name`, `lat`, `lon` ve `capacity` alanlarını, ayrıca `si_matched` ve `capacity_exceeded`'i tek görünümde verir. ASOF JOIN ve `effective_collected_at` mantığı olduğu gibi kullanılır (sözleşme 15).
+Dashboard metrikleri tek bir görünümden hesaplanmaz (`src/dashboard/queries.py`):
+- **`station_status_effective`:** Son güncelleme zamanı, snapshot metrikleri (KPI'lar, karşılaştırma tablosu, sistem zaman serileri, ısı haritası, toplama kapsamı) ve seçilen istasyonun zaman serisi. Bunlar SI alanı gerektirmez.
+- **`station_status_si_asof`:** İstasyon tablosu (harita, istasyon listeleri, istasyon dağılımı) ve veri kalitesi sayımları. Bunlar SI alanlarını, `si_matched`'i veya `capacity_exceeded`'i kullanır.
+
+Genel kurallar:
+
+- **SI alanları gereken analizlerin kaynağı:** `station_status_si_asof`. SS alanlarını, `effective_collected_at`'i, eşleşen SI'dan gelen `name`, `lat`, `lon` ve `capacity` alanlarını, ayrıca `si_matched` ve `capacity_exceeded`'i tek görünümde verir. ASOF JOIN ve `effective_collected_at` mantığı olduğu gibi kullanılır (sözleşme 15).
 - **Snapshot birimi:** `(system_id, source_last_updated)`. İşlenmiş katmanlar zaten tekilleştirilmiştir; ek tekilleştirme gerekmez.
 - **Raw Message Layer metrik kaynağı değildir.** Mükerrer mesajları korur (sözleşme 12.8); yalnızca denetim ve toplama sağlığı için kullanılır.
 - **Zaman ekseni:**
@@ -602,9 +706,10 @@ Gün 9.5'teki hazırlık incelemesinin (28.11.2026, salt okunur) kalıcı sonuç
 | `last_reported` kalite oranları (`STALE`, `ANOMALOUS`) | **Karşılaştırılamaz.** docomo'da yaş her zaman 0 (sözleşme 7, kural 4). Citi Bike `ANOMALOUS` satırları yer tutucu değerden geliyor. |
 | `capacity_exceeded` | **Karşılaştırılamaz.** docomo'da fiziksel anlamı yok (sözleşme 10.2, 15.7); Bicing incelenmedi. |
 
-**Veri hacmi:**
-- 28.11.2026 itibarıyla zamansal analiz için yetersiz. Mevcut SS verisi 26.11.2026'da yaklaşık 15 dakikayı, 28.11.2026'da 11:29–15:37 UTC aralığını kapsıyor; ikincisinin ortasında yaklaşık 98 dakikalık bir boşluk var.
-- Gün içi ve günler arası örüntüler için Collector Service ve Spark Runner'ın birkaç gün kesintisiz çalıştırılması gerekiyor.
+**Veri hacmi** (07.12.2026, salt okunur sayım):
+- Station Status: 26.190.444 satır, 16.000 snapshot. Station Information: 53.591 satır, 34 snapshot.
+- Kesintisiz dönem yaklaşık 72 saattir: 02.12.2026 18:04Z – 05.12.2026 18:04Z. Öncesinde (26, 28 ve 29.11) ve sonrasında (06.12) daha kısa, aralıklı toplamalar var.
+- Bu hacim gün içi değişimi göstermeye yeter. Haftalık örüntü çıkarmaya yetmez; haftanın hiçbir günü için yeterli tekrar yoktur.
 
 ## Streamlit dashboard
 
@@ -612,7 +717,7 @@ Gün 9.5'teki hazırlık incelemesinin (28.11.2026, salt okunur) kalıcı sonuç
 
 **Veri kaynağı:**
 - Yalnızca işlenmiş Parquet katmanları ve DuckDB zamansal görünümleri (`create_temporal_views`, yukarıdaki "DuckDB zamansal katmanı" bölümü) okunur.
-- Raw Message Layer metrik kaynağı olarak kullanılmaz; yalnızca `effective_collected_at` görünümlerinin girdisidir.
+- Raw Message Layer metrik kaynağı olarak kullanılmaz. `effective_collected_at` görünümlerinin girdisidir ve tarih seçicinin ilk gününü belirlemek için okunur.
 - Hiçbir şey yazılmaz; kalıcı `.duckdb` dosyası oluşturulmaz.
 - Ülke, şehir, saat dilimi ve lisans metinleri `config/sources.yaml`'dan okunur.
 
@@ -714,7 +819,7 @@ Hesaplama kuralları:
 - **Sorgu sonuçları:** `st.cache_data` ile 300 sn (Spark Runner döngüsü) önbellekte tutulur.
 - **Sorgu kapsamı:** Sorgular seçilen sistemle ve `effective_collected_at` tarih aralığıyla sınırlanır; `collected_date` yalnızca alt sınır budaması için kullanılır.
 
-Gerçek veride ölçülen süreler (05.12.2026, 26 milyon SS satırı, ilk çalıştırma). Arayüz yenilenmeden önce ölçüldü; SQL sorguları o günden beri değişmedi, yeni arayüz bu yöntemle yeniden ölçülmedi:
+Gerçek veride ölçülen süreler (ölçüm 06.12.2026; 05.12.2026'ya kadar toplanan 26 milyon SS satırı, ilk çalıştırma). Arayüz yenilenmeden önce ölçüldü. Ölçümden sonra, aynı gün, tarih filtresi sorguları revize edildi; SQL sorguları `dfbf364` commit'inden beri değişmedi. Yeni arayüz bu yöntemle yeniden ölçülmedi:
 
 | İşlem | Süre |
 | --- | --- |
@@ -741,7 +846,7 @@ $env:GBFS_RUN_INTEGRATION = "1"; python -m pytest -m integration -v   # gerçek 
 ```
 
 - **Spark birim testleri:** Yerel bir SparkSession kullanır. Spark ile dosya yazmaz, bu yüzden `winutils.exe` gerekmez. Kafka'ya bağlanmaz.
-- **DuckDB testleri** (`tests/test_temporal_views.py`, 24 test): Sentetik Parquet dosyalarını yalnızca pytest'in `tmp_path` dizinine DuckDB `COPY` ile yazar. Spark ve Docker gerektirmez. Kapsadığı durumlar:
+- **DuckDB testleri** (`tests/test_temporal_views.py`, 37 test): Sentetik Parquet dosyalarını yalnızca pytest'in `tmp_path` dizinine DuckDB `COPY` ile yazar. Spark ve Docker gerektirmez. Kapsadığı durumlar:
   - geç gelen erken kopya (SI ve SS);
   - SHA-256'sı geçersiz veya içeriği farklı kopyaların dışlanması;
   - replay mükerrerleri;
@@ -749,14 +854,16 @@ $env:GBFS_RUN_INTEGRATION = "1"; python -m pytest -m integration -v   # gerçek 
   - sistemler arası ayrım;
   - eski SI snapshot'ıyla eşleşme;
   - kapasite durumları;
-  - doğrulama betiği;
+  - doğrulama betiği (bellek sınırı ve bölüm bölüm karşılaştırma dahil);
   - Parquet dosyalarının değişmediği.
 - **Venv ve `PYSPARK_PYTHON`:** `PYSPARK_PYTHON` tanımlı değilse Spark'ın Python worker'ı `PATH`'teki `python`'u başlatır. Bu, `.venv`'dekinden farklı bir sürümse (ör. `PATH`'te 3.15, `.venv`'de 3.13) Spark testleri `PYTHON_VERSION_MISMATCH` hatasıyla düşer. Bu yüzden testlerden önce yukarıdaki komutla `PYSPARK_PYTHON` geçici olarak `.venv` Python'una yöneltilir. Ayar yalnızca o PowerShell oturumunda ve oradan başlatılan süreçlerde geçerlidir; sistem genelinde kalıcı ortam değişkeni veya `PATH` değişikliği önerilmez.
 - **Entegrasyon testi:** Varsayılan olarak atlanır; gerçek GBFS API'lerine bağlanır.
-- **Gün 7 (28.11.2026):** 323 test geçti, 1 test (entegrasyon) atlandı. Tam çalıştırma yaklaşık 11 dakika sürer. Gün 5 sonunda 299 test geçmişti; fark `tests/test_temporal_views.py`'deki 24 testtir.
+- **Gün 7 (28.11.2026):** 323 test geçti, 1 test (entegrasyon) atlandı. Tam çalıştırma o gün yaklaşık 11 dakika sürdü. Gün 5 sonunda 299 test geçmişti; fark `tests/test_temporal_views.py`'deki 24 testtir.
 - **Gün 9 (28.11.2026):** 619 test geçti, 1 test (entegrasyon) atlandı (toplam 620). Gün 7'den sonra eklenenler:
   - Sürekli çalışma testleri: `test_scheduler_*`, `test_collector_service.py`, `test_auto_replay.py`, `test_producer_close.py`, `test_recovery_fixes.py`, `test_spark_runner.py`. Kafka, Docker, ağ ve saat yerine sahte bileşenler kullanılır; bu testler gerçek servislere bağlanmaz.
   - `tests/test_verify_raw_messages.py`: `verify_raw_messages.py`'nin mükerrer kontrolleri (sözleşme 12.8). SparkSession başlatmaz.
+- **Gün 12 (06.12.2026):** 684 test geçti, 1 test (entegrasyon) atlandı; yaklaşık 18 dakika.
+- **Dashboard yenilemesinden sonra (07.12.2026, `64481d7`):** 716 test geçti, 1 test (entegrasyon) atlandı (toplam 717); yaklaşık 17 dakika. Tek uyarı, PySpark'ın pandas 3 desteğinin tam olmadığını bildiren `FutureWarning`'dir.
 - **Gerçek veri doğrulaması (Windows, Docker gerekmez):** `python -m src.analytics.verify_temporal_views` (salt okunur, bellekteki DuckDB).
 - **Container testleri:** Dosya yazan akış testleri ve gerçek veri doğrulamaları Spark container'ında çalışır:
   - `verify_raw_messages.py`
@@ -765,9 +872,26 @@ $env:GBFS_RUN_INTEGRATION = "1"; python -m pytest -m integration -v   # gerçek 
 
   Komutları ilgili bölümlerdedir. `verify_*` betikleri salt okunurdur. `e2e_*` betikleri yalnızca container'ın `/tmp` dizinine yazar.
 
-## Bilinen sınırlamalar ve sonraki aşamalar
+### Doğrulama sonuçları
 
-Aşağıdakiler **henüz uygulanmadı** veya bilinen sınırlamadır:
+Gerçek veriyle yapılan son doğrulamalar. Önceki, küçük hacimli sonuçlar ilgili katman bölümlerinde tarihleriyle durur.
+
+| Doğrulama | Tarih (UTC) | Sonuç |
+| --- | --- | --- |
+| 72 saatlik toplama (Collector Service) | 02.12 18:04 – 05.12.2026 18:04 | 12.975 çekim: 12.962 başarılı, 13 başarısız. Başarılıların hepsi Kafka'ya teslim edildi, başarısızlar gönderilmedi; atlanan slot yok. |
+| 72 saatlik işleme (Spark Runner) | 02.12 18:04 – 05.12.2026 19:04 | 701/701 döngü başarılı. 175 döngü 300 sn'yi aştı ve her birinde bir sonraki döngü atlandı. Döngü süresi: medyan 267 sn, en fazla 445 sn. |
+| `verify_raw_messages.py` | 05.12.2026 | 27/27 |
+| `verify_station_information.py` | 05.12.2026 | 21/21 |
+| `verify_station_status.py` | 05.12.2026 | 27/27; 26.053.680 satırda eksik veya fazla kayıt yok (~27 dk) |
+| `verify_temporal_views.py` | 05.12.2026 | 29/29 (~4 dk) |
+| Uçtan uca pilot (Collector Service 30 dk, Spark Runner 40 dk) | 06.12.2026 | 8/8 döngü; veri kaybı ve mükerrer satır yok ("Spark Runner" bölümü) |
+
+- **Başarısız 13 çekim:** 7'si docomo'nun HTTP 404 yanıtı. 6'sı 03.12.2026 05:44Z ve 06:17Z'deki iki bağlantı kesintisinde, üç kaynakta birer çekim. Bu çekimlerde geçerli yanıt alınamadı ve başarısız çekimler sonradan tamamlanmaz. Sonraki çekimler kendi zamanlarında ayrıca yapıldı; bu yüzden başarısız çekimlerin yakınında başarılı çekimler bulunabilir.
+- **Aşılan döngüler:** 72 saatlik çalışma, `56344a0` iyileştirmesinden önceki kodla yapıldı. İyileştirmeden sonraki süreler "Spark Runner" bölümündedir; 72 saatlik çalışma yeni kodla tekrarlanmadı.
+
+## Bilinen sınırlamalar ve açık konular
+
+Aşağıdakiler bilinen sınırlamadır veya **uygulanmadı**:
 
 | Konu | Durum / sözleşme |
 | --- | --- |
@@ -775,14 +899,15 @@ Aşağıdakiler **henüz uygulanmadı** veya bilinen sınırlamadır:
 | Kalıcı veri kalite tablosu ve kalıcı ret kayıtları | Şu an yalnızca batch özeti (standart çıktı) ve ham katmandan yeniden hesaplama (sözleşme 8.4, 13.7, 13.10/2). `si_matched = false` ve `capacity_exceeded` değerleri `station_status_si_asof` görünümünde var. Streamlit dashboard'unun "Veri kalitesi" bölümü bunları seçili tarih aralığı için sistem bazında sayar ve gösterir; ayrı ve kalıcı bir veri kalite raporu dosyası üretilmez (sözleşme 8.4, 15.10/3). |
 | Boş katmanda DuckDB görünümleri | Bir feed'in Parquet dizininde hiç dosya yoksa `create_temporal_views` hata verir (`IO Error: No files found`); temiz kurulumda ilk işlemeden önce kullanılamaz (sözleşme 15.10/1) |
 | Kalıcı DuckDB veritabanı | Yok; görünümler her bağlantıda yeniden kurulur, `data/warehouse/` boş (sözleşme 15.10/2) |
-| Geç gelen erken kopyanın gerçek veride gözlenmesi | 28.11.2026 verisinde yok; `effective_collected_at` davranışı yalnızca sentetik testlerle doğrulandı (sözleşme 15.9, 15.10/4) |
+| Geç gelen erken kopyanın gerçek veride gözlenmesi | 28.11.2026 verisinde ve 05.12.2026'da doğrulanan 26.053.680 Station Status satırında yok; `effective_collected_at`'in bu durumdaki davranışı yalnızca sentetik testlerle doğrulandı (sözleşme 15.9, 15.10/4) |
 | Farklı içerikli snapshot için karantina | Şu an query durur (sözleşme 13.5, 13.10/1) |
 | Çakışma sonrası bildirim ve runbook | Yok (sözleşme 13.10/6) |
 | Kafka saklama süresi (7 gün) dolmuş mesajların kurtarılması | Strateji yok; Raw Message Layer `failOnDataLoss=true` ile durur (sözleşme 11.5, 12.7, 13.10/7) |
-| Streamlit dashboard | Gün 11'de eklendi ("Streamlit dashboard" bölümü). Veri kalitesi bölümü bütün aralıkta ~17 sn sürer (ASOF görünümü her sorguda Parquet'i tarar); sonuç önbellekte tutulur. |
-| docomo `capacity_exceeded` | Hesaplama ve değerler değişmez; fiziksel kapasite ihlali olarak yorumlanamaz. Kaynak semantiği uyarısıyla gösterim ve sağlayıcı semantiğinin doğrulanması açık (sözleşme 10.2, 15.10/7). |
+| Dashboard açılış süresi | Tarayıcıda ilk açılış ~19 sn, Veri kalitesi bölümü ~30 sn (07.12.2026, tek ölçüm; ASOF görünümü her sorguda Parquet'i tarar). Sonuç önbellekte tutulur (bkz. "Streamlit dashboard" → Performans). |
+| Dashboard'un güncellenmesi | Anlık değildir ve açık sayfa kendiliğinden yenilenmez (bkz. "Uçtan uca çalıştırma"). |
+| docomo `capacity_exceeded` | Hesaplama ve değerler değişmez; fiziksel kapasite ihlali olarak yorumlanamaz. Dashboard bu uyarıyı gösterir. Açık konu: sağlayıcının (docomo / ODPT) `capacity` alan tanımının doğrulanması (sözleşme 10.2, 15.10/7). |
 | Citi Bike `last_reported = 86400` | `ANOMALOUS` olarak kalır. İstasyon sayısı sabit değildir, gözlem dönemine göre değişir: Gün 9'da (28.11.2026) 40 istasyon; Gün 12 kontrollü pilotunda (06.12.2026) 42 istasyon × 30 snapshot = 1.260 `ANOMALOUS` satır. Raporlamada ayrı alt grup olarak gösterilmesi karar bekliyor (sözleşme 10.2, 14.10/6). |
-| Zamansal analiz için veri hacmi | 28.11.2026 itibarıyla yetersiz; günlük ve günler arası analiz için birkaç günlük kesintisiz toplama gerekiyor (aşağıdaki "Analitik kullanım notları" bölümü) |
+| Zamansal analiz için veri hacmi | Kesintisiz dönem yaklaşık 72 saat; haftalık örüntüler için yetersiz (yukarıdaki "Analitik kullanım notları" bölümü) |
 | Spark Runner döngü süresi | Gün 12 kontrollü pilotunda (06.12.2026, `56344a0` sonrası) veri içeren döngüler 227–251 sn (tipik ~228 sn, 300 sn aralığın ~%76'sı), `processed_ss` ~118–142 sn; aralık aşılmadı ve slot atlanmadı. Döngü aralığın yarısını aştığı için her döngüde WARNING yazılır. Uzun vadeli büyüme ölçülmedi (bkz. "Spark Runner"). |
 | `spark_output` log büyüklüğü | Pilotta günde yaklaşık 32 MB'lık büyüme hızı (lineer hesap); 14 gün saklanır |
 
